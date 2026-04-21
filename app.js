@@ -1,70 +1,70 @@
 const { createApp } = Vue;
 
 createApp({
-    data() {
-        return {
-            searchTerm: '',
-            industry: '',
-            crmState: 'Warstwa nakładki gotowa do podpięcia CRM',
-            kpis: [
-                { title: 'Marża kontrybucyjna', value: '34,8%', trend: '+2,1 pp', note: 'Miesiąc do miesiąca' },
-                { title: 'Wykorzystanie', value: '82%', trend: '+5%', note: 'Zespoły operacyjne' },
-                { title: 'Backlog', value: '126', trend: '-9%', note: 'Otwarte sprawy' },
-                { title: 'Rentowność klienta', value: '1,42 mln zł', trend: '+11%', note: 'Top segment' }
-            ],
-            revenueSeries: [42, 48, 45, 53, 61, 58, 66, 71, 77, 74, 81, 92],
-            marginSeries: [28, 30, 31, 29, 33, 35, 37, 36, 39, 40, 41, 44],
-            slaSeries: [88, 86, 89, 91, 90, 92, 93, 94],
-            clientMix: [
-                { label: 'Klient A', value: 38, color: '#ff6a1a' },
-                { label: 'Klient B', value: 24, color: '#6fa8dc' },
-                { label: 'Klient C', value: 18, color: '#2f7dca' },
-                { label: 'Inni', value: 20, color: '#c7cbe2' }
-            ],
-            crmHighlights: [
-                { label: 'Aktywne konta', value: '18' },
-                { label: 'Nowe sprawy', value: '24' },
-                { label: 'Ryzyko kontraktu', value: '3' }
-            ]
-        };
-    },
-    methods: {
-        linePath(series, width = 280, height = 120) {
-            if (!series.length) return '';
-            const max = Math.max(...series);
-            const min = Math.min(...series);
-            const range = max - min || 1;
-            const step = width / Math.max(series.length - 1, 1);
+  data() {
+    return {
+      searchTerm: '',
+      industry: '',
+      crmState: 'Warstwa nakładki gotowa do podpięcia CRM',
+      kpis: [
+        { title: 'Marża kontrybucyjna', value: '34,8%', trend: '+2,1 pp', note: 'Miesiąc do miesiąca' },
+        { title: 'Wykorzystanie', value: '82%', trend: '+5%', note: 'Zespoły operacyjne' },
+        { title: 'Backlog', value: '126', trend: '-9%', note: 'Otwarte sprawy' },
+        { title: 'Rentowność klienta', value: '1,42 mln zł', trend: '+11%', note: 'Top segment' }
+      ],
+      revenueSeries: [42, 48, 45, 53, 61, 58, 66, 71, 77, 74, 81, 92],
+      marginSeries: [28, 30, 31, 29, 33, 35, 37, 36, 39, 40, 41, 44],
+      slaSeries: [88, 86, 89, 91, 90, 92, 93, 94],
+      clientMix: [
+        { label: 'Klient A', value: 38, color: '#ff6a1a' },
+        { label: 'Klient B', value: 24, color: '#6fa8dc' },
+        { label: 'Klient C', value: 18, color: '#2f7dca' },
+        { label: 'Inni', value: 20, color: '#c7cbe2' }
+      ],
+      crmHighlights: [
+        { label: 'Aktywne konta', value: '18' },
+        { label: 'Nowe sprawy', value: '24' },
+        { label: 'Ryzyko kontraktu', value: '3' }
+      ]
+    };
+  },
+  methods: {
+    linePath(series, width = 280, height = 120) {
+      if (!series.length) return '';
+      const max = Math.max(...series);
+      const min = Math.min(...series);
+      const range = max - min || 1;
+      const step = width / Math.max(series.length - 1, 1);
 
-            return series
-                .map((value, index) => {
-                    const x = index * step;
-                    const y = height - ((value - min) / range) * (height - 16) - 8;
-                    return `${index === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
-                })
-                .join(' ');
-        },
-        areaPath(series, width = 280, height = 120) {
-            if (!series.length) return '';
-            const max = Math.max(...series);
-            const min = Math.min(...series);
-            const range = max - min || 1;
-            const step = width / Math.max(series.length - 1, 1);
-            const points = series.map((value, index) => {
-                const x = index * step;
-                const y = height - ((value - min) / range) * (height - 16) - 8;
-                return { x, y };
-            });
-            const last = points[points.length - 1];
-            const first = points[0];
-            const line = points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(' ');
-            return `${line} L ${last.x.toFixed(1)} ${height} L ${first.x.toFixed(1)} ${height} Z`;
-        },
-        barHeight(value, max = 100, height = 100) {
-            return Math.max(8, height - (value / max) * height);
-        }
+      return series
+        .map((value, index) => {
+          const x = index * step;
+          const y = height - ((value - min) / range) * (height - 16) - 8;
+          return `${index === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+        })
+        .join(' ');
     },
-    template: `
+    areaPath(series, width = 280, height = 120) {
+      if (!series.length) return '';
+      const max = Math.max(...series);
+      const min = Math.min(...series);
+      const range = max - min || 1;
+      const step = width / Math.max(series.length - 1, 1);
+      const points = series.map((value, index) => {
+        const x = index * step;
+        const y = height - ((value - min) / range) * (height - 16) - 8;
+        return { x, y };
+      });
+      const last = points[points.length - 1];
+      const first = points[0];
+      const line = points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(' ');
+      return `${line} L ${last.x.toFixed(1)} ${height} L ${first.x.toFixed(1)} ${height} Z`;
+    },
+    barHeight(value, max = 100, height = 100) {
+      return Math.max(8, height - (value / max) * height);
+    }
+  },
+  template: `
     <div>
       <header class="site-header">
         <div class="header-inner">
@@ -93,9 +93,6 @@ createApp({
               <div class="hero-copy">
                 <p>
                   Panel pokazuje rentowność, koszty, przychody i KPI operacyjne w jednym widoku.
-                </p>
-                <p>
-                  Interfejs działa jako nakładka dla CRM i prezentuje dane przykładowe oraz wykresy.
                 </p>
               </div>
 
