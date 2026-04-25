@@ -48,7 +48,56 @@ CREATE TABLE timesheety (
 -- IMPORT DANYCH
 COPY cennik FROM '/tmp/cennik.csv' DELIMITER ';' CSV HEADER;
 COPY t_prac FROM '/tmp/t_prac.csv' DELIMITER ';' CSV HEADER;
-COPY timesheety FROM '/tmp/timesheet.csv' DELIMITER ';' CSV HEADER;
+
+-- timesheet.csv ma 4 puste kolumny techniczne na koncu, wiec ladujemy go przez staging
+CREATE TABLE timesheety_import (
+    prac_id INT,
+    jedn_id INT,
+    customer_id INT,
+    rodzaj_czynnosci_id VARCHAR(20),
+    rodzaj_czynnosci_nazwa TEXT,
+    rodzaj_podczynnosci_id VARCHAR(20),
+    rodzaj_podczynnosci_nazwa TEXT,
+    czynnosc_id VARCHAR(20),
+    czynnosc_nazwa TEXT,
+    data DATE,
+    czas_zadania_h VARCHAR(20),
+    extra_1 TEXT,
+    extra_2 TEXT,
+    extra_3 TEXT,
+    extra_4 TEXT
+);
+
+COPY timesheety_import FROM '/tmp/timesheet.csv' DELIMITER ';' CSV HEADER;
+
+INSERT INTO timesheety (
+    prac_id,
+    jedn_id,
+    customer_id,
+    rodzaj_czynnosci_id,
+    rodzaj_czynnosci_nazwa,
+    rodzaj_podczynnosci_id,
+    rodzaj_podczynnosci_nazwa,
+    czynnosc_id,
+    czynnosc_nazwa,
+    data,
+    czas_zadania_h
+)
+SELECT
+    prac_id,
+    jedn_id,
+    customer_id,
+    rodzaj_czynnosci_id,
+    rodzaj_czynnosci_nazwa,
+    rodzaj_podczynnosci_id,
+    rodzaj_podczynnosci_nazwa,
+    czynnosc_id,
+    czynnosc_nazwa,
+    data,
+    czas_zadania_h
+FROM timesheety_import;
+
+DROP TABLE timesheety_import;
 
 -- Opcjonalna konwersja czasu pracy z "1,5" na format liczbowy 1.5
 -- ALTER TABLE timesheety ALTER COLUMN czas_zadania_h TYPE NUMERIC(10,2) USING REPLACE(czas_zadania_h, ',', '.')::NUMERIC;
