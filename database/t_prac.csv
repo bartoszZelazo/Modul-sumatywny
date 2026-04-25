@@ -1,0 +1,31 @@
+﻿PRAC_ID;IMIE;NAZWISKO;EMAIL;STAWKA_OD;STAWKA_DO;STAWKA;ID_STANOWISKA;NAZWA_STANOWISKA;ID_JEDN;JEDNOSTKA;UMOWA_OD;UMOWA_DO;PRZELOZONY_ID;PRZELOZONY_IMIE;PRZELOZONY_NAZWISKO
+1;Jan;Kowalski;JaKo@hrk.eu;01.03.2024;;10000;13338;Dyrektor Obszaru Usług Kadrowych i Płacowych;2615;OBSZAR USŁUG KADROWO-PŁACOWYCH;15.02.2003;;CEO_ID;COE_IMIE;CEO_NAZWISKO
+2;Anna;Nowak;AnNo@hrk.eu;01.03.2024;;9800;13338;Dyrektor Obszaru Usług Kadrowych i Płacowych;2615;OBSZAR USŁUG KADROWO-PŁACOWYCH;01.02.2003;;CEO_ID;COE_IMIE;CEO_NAZWISKO
+3;Piotr;Wiśniewski;PiWi@hrk.eu;01.04.2025;;9600;11655;Starszy Specjalista ds. Kadr;2682;KADRY WARSZAWA;01.03.2003;;1;Jan;Kowalski
+4;Katarzyna;Wójcik;KaWó@hrk.eu;01.04.2025;;9400;11655;Starszy Specjalista ds. Kadr;2682;KADRY WARSZAWA;01.03.2003;;1;Jan;Kowalski
+5;Tomasz;Kaczmarek;ToKa@hrk.eu;01.04.2025;;9200;12628;Starszy Asystent ds. Płac;2680;PŁACE OFP WARSZAWA;01.06.2013;;1;Jan;Kowalski
+6;Agnieszka;Mazur;AgMa@hrk.eu;01.11.2025;;9000;12418;Senior Client Partner;2635;HR CONSULTING;01.01.2001;;1;Jan;Kowalski
+7;Michał;Krawczyk;MiKr@hrk.eu;01.11.2025;;8800;10765;Business Unit Manager;2635;HR CONSULTING;01.10.2001;;1;Jan;Kowalski
+8;Magdalena;Zielińska;MaZi@hrk.eu;01.04.2025;;8600;11845;Starszy Specjalista ds. Płac;2680;PŁACE OFP WARSZAWA;01.01.2004;;1;Jan;Kowalski
+9;Paweł;Jankowski;PaJa@hrk.eu;01.10.2025;;8400;13024;Starszy Analityk Systemowo-Biznesowy IT TETA HR;2660;ZESPÓŁ WDROŻEŃ IT;01.01.2005;;1;Jan;Kowalski
+10;Ewa;Szymańska;EwSz@hrk.eu;01.04.2025;;8200;13280;Starszy Specjalista ds. Bankowości Operacyjnej (Przelewów)/Młodszy Specjalista ds. płac II;2680;PŁACE OFP WARSZAWA;01.04.2006;;2;Anna;Nowak
+11;Marcin;Woźniak;MaWo@hrk.eu;01.02.2023;;8000;11845;Starszy Specjalista ds. Płac;2680;PŁACE OFP WARSZAWA;01.04.2006;;2;Anna;Nowak
+12;Joanna;Dąbrowska;JoDą@hrk.eu;01.04.2025;;7800;11845;Starszy Specjalista ds. Płac;2680;PŁACE OFP WARSZAWA;01.04.2006;;2;Anna;Nowak
+13;Adam;Kozłowski;AdKo@hrk.eu;01.04.2025;;7600;13008;Ekspert ds. Kadr i Wdrożeń;2677;KADRY WROCŁAW;28.06.2006;;2;Anna;Nowak
+14;Monika;Jabłońska;MoJa@hrk.eu;01.02.2023;;7400;13018;Menedżer Projektów Kadrowych;2626;OBSZAR ZARZĄDZANIA KONTRAKTAMI IT;01.07.2006;;2;Anna;Nowak
+15;Łukasz;Kruk;ŁuKr@hrk.eu;01.04.2025;;7200;11846;Starszy Specjalista ds. BFP;2676;PŁACE BFP WARSZAWA;01.03.2007;;2;Anna;Nowak
+16;Beata;Górska;BeGó@hrk.eu;01.02.2023;;7000;13001;Ekspert ds. płac i wdrożeń;2680;PŁACE OFP WARSZAWA;01.01.2007;;2;Anna;Nowak
+17;Rafał;Ostrowski;RaOs@hrk.eu;01.04.2025;;6800;13058;Młodszy Menedżer ds. Bezpieczeństwa Informacji i Ochrony Danych Osobowych;2620;OBSZAR ZARZĄDZANIA BEZPIECZEŃSTWEM INFORMACJI I CIĄGŁOŚCIĄ DZIAŁANIA (ISO/RODO);12.05.2007;;2;Anna;Nowak
+18;Sylwia;Baran;SyBa@hrk.eu;01.04.2025;;6600;11845;Starszy Specjalista ds. Płac;2680;PŁACE OFP WARSZAWA;01.01.2009;;2;Anna;Nowak
+19;Kamil;Sobczak;KaSo@hrk.eu;01.11.2025;;6400;13378;Menedżer Obsługi i Wdrożeń Procesów Kadrowo-Płacowych w systemie Enova/Lider Zespołu Płacowego;2680;PŁACE OFP WARSZAWA;04.09.2007;;2;Anna;Nowak
+20;Natalia;Pawlak;NaPa@hrk.eu;01.02.2025;;6200;12421;Client Partner;2639;CONSUMER GOODS;10.08.2007;;2;Anna;Nowak
+21;Damian;Walczak;DaWa@hrk.eu;01.04.2025;;6000;13008;Ekspert ds. Kadr i Wdrożeń;2682;KADRY WARSZAWA;03.09.2007;;2;Anna;Nowak
+22;Karolina;Stepień;KaSt@hrk.eu;01.04.2025;;5800;13008;Ekspert ds. Kadr i Wdrożeń;2682;KADRY WARSZAWA;03.12.2007;;2;Anna;Nowak
+23;Mateusz;Sikora;MaSi@hrk.eu;01.04.2025;;5600;11845;Starszy Specjalista ds. Płac;2680;PŁACE OFP WARSZAWA;01.11.2007;;2;Anna;Nowak
+24;Zuzanna;Bąk;ZuBą@hrk.eu;01.04.2025;;5400;11495;Lider Zespołu Kadrowego;2682;KADRY WARSZAWA;01.04.2008;;2;Anna;Nowak
+25;Grzegorz;Zawadzki;GrZa@hrk.eu;01.04.2025;;5200;12958;Główny Specjalista ds. Kadr;2683;KADRY ŁÓDŹ;11.05.2008;;2;Anna;Nowak
+26;Julia;Wróbel;JuWr@hrk.eu;01.04.2025;;5000;11496;Lider Zespołu Płacowego;2680;PŁACE OFP WARSZAWA;01.10.2008;;2;Anna;Nowak
+27;Filip;Marciniak;FiMa@hrk.eu;01.04.2025;;4800;13008;Ekspert ds. Kadr i Wdrożeń;2682;KADRY WARSZAWA;04.10.2008;;2;Anna;Nowak
+28;Oliwia;Czarnecka;OlCz@hrk.eu;01.04.2025;;4600;13008;Ekspert ds. Kadr i Wdrożeń;2682;KADRY WARSZAWA;09.02.2010;;2;Anna;Nowak
+29;Sebastian;Szulc;SeSz@hrk.eu;01.04.2025;;4400;13019;HR Business Partner Strategiczny/Koordynator Zespołu ZZL;2687;ZESPÓŁ DS. PERSONALNYCH;12.11.2009;;2;Anna;Nowak
+30;Eliza;Chmielewska;ElCh@hrk.eu;01.02.2023;;4200;11845;Starszy Specjalista ds. Płac;2680;PŁACE OFP WARSZAWA;01.03.2010;;2;Anna;Nowak
