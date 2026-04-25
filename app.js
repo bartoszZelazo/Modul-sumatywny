@@ -3,21 +3,63 @@ const { createApp } = Vue;
 createApp({
   data() {
     return {
+      apiBaseUrl: 'http://localhost:8001/api/v1',
       searchTerm: '',
       industry: '',
-      crmState: 'Warstwa nakładki gotowa do podpięcia CRM',
+      crmState: 'Warstwa nakladki gotowa do podpiecia CRM',
+      loading: false,
+      error: '',
       kpis: [
-        { title: 'Marża kontrybucyjna', value: '34,8%', trend: '+2,1 pp', note: 'Miesiąc do miesiąca' },
-        { title: 'Wykorzystanie', value: '82%', trend: '+5%', note: 'Zespoły operacyjne' },
-        { title: 'Backlog', value: '126', trend: '-9%', note: 'Otwarte sprawy' },
-        { title: 'Rentowność klienta', value: '1,42 mln zł', trend: '+11%', note: 'Top segment' }
+        { title: 'Koszt calkowity', value: '-', trend: 'LIVE', note: 'Dane z bazy' },
+        { title: 'Godziny lacznie', value: '-', trend: 'LIVE', note: 'Dane z bazy' },
+        { title: 'Sredni koszt godz.', value: '-', trend: 'LIVE', note: 'Dane z bazy' },
+        { title: 'Liczba alertow', value: '-', trend: 'LIVE', note: 'Dane z bazy' }
       ],
-      revenueSeries: [42, 48, 45, 53, 61, 58, 66, 71, 77, 74, 81, 92],
-      marginSeries: [28, 30, 31, 29, 33, 35, 37, 36, 39, 40, 41, 44],
-      slaSeries: [88, 86, 89, 91, 90, 92, 93, 94],
+      clients: [],
+      services: [],
+      processes: [],
+      alerts: [],
+      revenueSeries: [],
+      marginSeries: [],
+      slaSeries: [],
+      clientMix: [],
     };
   },
+  computed: {
+    filteredClients() {
+      const term = this.searchTerm.trim().toLowerCase();
+      if (!term) return this.clients.slice(0, 10);
+      return this.clients.filter((item) => item.label.toLowerCase().includes(term)).slice(0, 10);
+    },
+    filteredServices() {
+      const term = this.searchTerm.trim().toLowerCase();
+      if (!term) return this.services.slice(0, 10);
+      return this.services.filter((item) => item.label.toLowerCase().includes(term)).slice(0, 10);
+    },
+    filteredProcesses() {
+      const term = this.searchTerm.trim().toLowerCase();
+      if (!term) return this.processes.slice(0, 10);
+      return this.processes.filter((item) => item.label.toLowerCase().includes(term)).slice(0, 10);
+    },
+  },
   methods: {
+    toNumber(value) {
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : 0;
+    },
+    formatCurrency(value) {
+      return new Intl.NumberFormat('pl-PL', {
+        style: 'currency',
+        currency: 'PLN',
+        maximumFractionDigits: 0,
+      }).format(this.toNumber(value));
+    },
+    formatHours(value) {
+      return `${this.toNumber(value).toFixed(1)} h`;
+    },
+    formatHourly(value) {
+      return `${this.toNumber(value).toFixed(2)} PLN/h`;
+    },
     linePath(series, width = 280, height = 120) {
       if (!series.length) return '';
       const max = Math.max(...series);
@@ -51,7 +93,75 @@ createApp({
     },
     barHeight(value, max = 100, height = 100) {
       return Math.max(8, height - (value / max) * height);
+    },
+    async fetchJson(path) {
+      const response = await fetch(`${this.apiBaseUrl}${path}`);
+      if (!response.ok) {
+        throw new Error(`Blad API: ${response.status}`);
+      }
+      return response.json();
+    },
+    updateKpis() {
+      const totalCost = this.clients.reduce((sum, item) => sum + this.toNumber(item.total_cost), 0);
+      const totalHours = this.clients.reduce((sum, item) => sum + this.toNumber(item.total_hours), 0);
+      const avgHourlyCost = totalHours > 0 ? totalCost / totalHours : 0;
+
+      this.kpis = [
+        { title: 'Koszt calkowity', value: this.formatCurrency(totalCost), trend: 'LIVE', note: 'Na podstawie timesheetow' },
+        { title: 'Godziny lacznie', value: this.formatHours(totalHours), trend: 'LIVE', note: 'Na podstawie timesheetow' },
+        { title: 'Sredni koszt godz.', value: this.formatHourly(avgHourlyCost), trend: 'LIVE', note: 'Koszt / godzina' },
+        { title: 'Liczba alertow', value: String(this.alerts.length), trend: 'LIVE', note: 'Reguly rentownosci' }
+      ];
+    },
+    updateCharts() {
+      const topClients = this.clients.slice(0, 12);
+      const topServices = this.services.slice(0, 12);
+
+      this.revenueSeries = topClients.map((item) => this.toNumber(item.total_cost));
+      this.marginSeries = topServices.map((item) => this.toNumber(item.avg_hourly_cost));
+      this.slaSeries = this.clients.slice(0, 8).map((item) => {
+        const hours = this.toNumber(item.total_hours);
+        return Math.min(100, Math.max(0, Math.round((hours / 10) * 100)));
+      });
+
+      const mixBase = this.clients.slice(0, 4);
+      const totalMixCost = mixBase.reduce((sum, item) => sum + this.toNumber(item.total_cost), 0) || 1;
+      const colors = ['#ff6a1a', '#6fa8dc', '#22004b', '#8a63d2'];
+      this.clientMix = mixBase.map((item, index) => ({
+        label: item.label,
+        value: Math.max(1, Math.round((this.toNumber(item.total_cost) / totalMixCost) * 100)),
+        color: colors[index % colors.length],
+      }));
+    },
+    async loadProfitability() {
+      this.loading = true;
+      this.error = '';
+      try {
+        const [clientsData, servicesData, processesData, alertsData] = await Promise.all([
+          this.fetchJson('/profitability/clients?limit=100'),
+          this.fetchJson('/profitability/services?limit=100'),
+          this.fetchJson('/profitability/processes?limit=100'),
+          this.fetchJson('/profitability/alerts'),
+        ]);
+
+        this.clients = clientsData.items || [];
+        this.services = servicesData.items || [];
+        this.processes = processesData.items || [];
+        this.alerts = alertsData.alerts || [];
+
+        this.crmState = 'Dane pobrane z API FastAPI';
+        this.updateKpis();
+        this.updateCharts();
+      } catch (err) {
+        this.error = err?.message || 'Nie udalo sie pobrac danych z API.';
+        this.crmState = 'Blad polaczenia z API';
+      } finally {
+        this.loading = false;
+      }
     }
+  },
+  mounted() {
+    this.loadProfitability();
   },
   template: `
     <div>
@@ -59,9 +169,9 @@ createApp({
         <div class="header-inner">
           <div class="brand">
             <span class="brand-mark"></span>
-            <span>Moduł Rentowności</span>
+            <span>Modul Rentownosci</span>
           </div>
-          <nav class="nav" aria-label="Główna nawigacja">
+          <nav class="nav" aria-label="Glowna nawigacja">
             <a href="#dashboard">Dashboard</a>
             <a href="#crm-overlay">CRM</a>
             <a href="#powerbi">Power BI</a>
@@ -77,11 +187,11 @@ createApp({
           <div class="hero-grid">
             <div>
               <h1 class="hero-title">
-                <span class="accent">Moduł rentowności</span> z raportowaniem Power BI.
+                <span class="accent">Modul rentownosci</span> z raportowaniem Power BI.
               </h1>
               <div class="hero-copy">
                 <p>
-                  Panel pokazuje rentowność, koszty, przychody i KPI operacyjne w jednym widoku.
+                  Panel pokazuje rentownosc, koszty, przychody i KPI operacyjne w jednym widoku.
                 </p>
               </div>
 
@@ -90,14 +200,14 @@ createApp({
                   <div class="metric-icon">◎</div>
                   <div>
                     <strong>Operacyjne KPI</strong>
-                    <span>SLA, backlog, utilization i produktywność</span>
+                    <span>SLA, backlog, utilization i produktywnosc</span>
                   </div>
                 </div>
                 <div class="metric">
                   <div class="metric-icon">▣</div>
                   <div>
-                    <strong>Rentowność per klient</strong>
-                    <span>Przychód, koszt i marża w jednym widoku</span>
+                    <strong>Rentownosc per klient</strong>
+                    <span>Przychod, koszt i marza w jednym widoku</span>
                   </div>
                 </div>
                 <div class="metric">
@@ -112,22 +222,24 @@ createApp({
 
             <div class="search-panel" aria-label="Wyszukiwarka ofert i dashboard startowy">
               <div class="crm-strip">
-                <span class="crm-chip">Nakładka CRM</span>
+                <span class="crm-chip">Nakladka CRM</span>
                 <span class="crm-state">{{ crmState }}</span>
               </div>
               <div class="search-grid">
-                <input class="input" v-model="searchTerm" placeholder="Wpisz nazwę stanowiska" />
+                <input class="input" v-model="searchTerm" placeholder="Szukaj po nazwie klienta/uslugi/procesu" />
                 <div class="select-wrap">
                   <select class="select" v-model="industry" required>
-                    <option value="" disabled hidden>Wybierz branżę</option>
+                    <option value="" disabled hidden>Wybierz branze</option>
                     <option>HR Consulting</option>
                     <option>IT Contracting</option>
                     <option>Payroll Consulting</option>
                     <option>Executive Search</option>
                   </select>
                 </div>
-                <button class="cta">Pokaż panel rentowności</button>
+                <button class="cta" @click="loadProfitability">Odswiez dane z API</button>
               </div>
+              <p v-if="loading" class="status-note">Ladowanie danych...</p>
+              <p v-if="error" class="status-note error">{{ error }}</p>
             </div>
           </div>
         </section>
@@ -136,7 +248,7 @@ createApp({
           <div class="section-header">
             <div>
               <h2>Panel operacyjny</h2>
-              <p>Najważniejsze KPI, rentowność i wykresy w jednym widoku.</p>
+              <p>Najwazniejsze KPI, rentownosc i wykresy w jednym widoku.</p>
             </div>
           </div>
           <div class="card-grid">
@@ -147,15 +259,15 @@ createApp({
             </article>
 
             <article class="card dashboard-card">
-              <h3>Rentowność</h3>
-              <p>Przychód, koszt i marża pokazane na bieżąco.</p>
+              <h3>Rentownosc</h3>
+              <p>Wykresy sa zasilane danymi z endpointow FastAPI.</p>
               <div class="mini-chart-grid">
                 <div class="mini-chart">
                   <div class="chart-header">
-                    <strong>Przychód 12M</strong>
-                    <span>Wzrost i sezonowość</span>
+                    <strong>Koszt klientow</strong>
+                    <span>Top 12 klientow po koszcie</span>
                   </div>
-                  <svg viewBox="0 0 280 120" class="sparkline" preserveAspectRatio="none" aria-label="Wykres przychodu">
+                  <svg viewBox="0 0 280 120" class="sparkline" preserveAspectRatio="none" aria-label="Wykres kosztu klientow">
                     <defs>
                       <linearGradient id="revenueFill" x1="0" x2="0" y1="0" y2="1">
                         <stop offset="0%" stop-color="#ff6a1a" stop-opacity="0.42" />
@@ -168,10 +280,10 @@ createApp({
                 </div>
                 <div class="mini-chart">
                   <div class="chart-header">
-                    <strong>Marża 12M</strong>
-                    <span>Stabilność operacyjna</span>
+                    <strong>Sredni koszt godzinowy uslug</strong>
+                    <span>Top 12 uslug</span>
                   </div>
-                  <svg viewBox="0 0 280 120" class="sparkline" preserveAspectRatio="none" aria-label="Wykres marży">
+                  <svg viewBox="0 0 280 120" class="sparkline" preserveAspectRatio="none" aria-label="Wykres kosztu godzinowego uslug">
                     <defs>
                       <linearGradient id="marginFill" x1="0" x2="0" y1="0" y2="1">
                         <stop offset="0%" stop-color="#6fa8dc" stop-opacity="0.42" />
@@ -184,8 +296,8 @@ createApp({
                 </div>
                 <div class="mini-chart">
                   <div class="chart-header">
-                    <strong>SLA tygodniowe</strong>
-                    <span>Obsługa operacyjna</span>
+                    <strong>Intensywnosc pracy</strong>
+                    <span>Przyblizenie na bazie godzin</span>
                   </div>
                   <div class="vertical-bars">
                     <div v-for="(value, index) in slaSeries" :key="index" class="v-bar-wrap">
@@ -196,11 +308,11 @@ createApp({
                 </div>
                 <div class="mini-chart">
                   <div class="chart-header">
-                    <strong>Miks klientów</strong>
-                    <span>Struktura przychodu</span>
+                    <strong>Miks klientow</strong>
+                    <span>Struktura kosztu top klientow</span>
                   </div>
                   <div class="stacked-bar">
-                    <span v-for="(segment, index) in clientMix" :key="segment.label" class="stacked-segment" :style="{ width: segment.value + '%', background: segment.color }"></span>
+                    <span v-for="segment in clientMix" :key="segment.label" class="stacked-segment" :style="{ width: segment.value + '%', background: segment.color }"></span>
                   </div>
                   <div class="stack-legend">
                     <div v-for="segment in clientMix" :key="segment.label" class="legend-item">
@@ -217,7 +329,7 @@ createApp({
               <h3 style="margin-top: 14px">Panel raportowy</h3>
               <div class="pbi-frame">
                 <strong>Embed lub API</strong>
-                <p>Widok na raport Power BI albo dane z API Django.</p>
+                <p>Widok na raport Power BI albo dane z API FastAPI.</p>
               </div>
             </article>
           </div>
@@ -226,16 +338,89 @@ createApp({
         <section class="section" id="crm-overlay">
           <div class="section-header">
             <div>
-              <h2>Nakładka dla CRM</h2>
-              <p>Widok roboczy z KPI, wykresami i miejscem na integrację CRM.</p>
+              <h2>Nakladka dla CRM</h2>
+              <p>Widok roboczy z KPI i tabelami zasilanymi bezposrednio danymi z backendu.</p>
             </div>
           </div>
           <div class="card-grid">
-            <article class="card" style="grid-column: span 12;">
-              <h3>Power BI view ready</h3>
-              <p>
-                Widok jest przygotowany pod osadzenie raportu lub podłączenie danych z API Django.
-              </p>
+            <article class="card data-card">
+              <h3>Rentownosc per klient</h3>
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Klient</th>
+                    <th>Godziny</th>
+                    <th>Koszt</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="item in filteredClients" :key="item.key">
+                    <td>{{ item.label }}</td>
+                    <td>{{ formatHours(item.total_hours) }}</td>
+                    <td>{{ formatCurrency(item.total_cost) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </article>
+
+            <article class="card data-card">
+              <h3>Rentownosc per usluga</h3>
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Usluga</th>
+                    <th>Godziny</th>
+                    <th>Sredni koszt/h</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="item in filteredServices" :key="item.key">
+                    <td>{{ item.label }}</td>
+                    <td>{{ formatHours(item.total_hours) }}</td>
+                    <td>{{ formatHourly(item.avg_hourly_cost) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </article>
+
+            <article class="card data-card">
+              <h3>Rentownosc per proces</h3>
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Proces</th>
+                    <th>Godziny</th>
+                    <th>Koszt</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="item in filteredProcesses" :key="item.key">
+                    <td>{{ item.label }}</td>
+                    <td>{{ formatHours(item.total_hours) }}</td>
+                    <td>{{ formatCurrency(item.total_cost) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </article>
+
+            <article class="card data-card">
+              <h3>Alerty</h3>
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Kod</th>
+                    <th>Poziom</th>
+                    <th>Opis</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(alert, index) in alerts" :key="alert.code + '-' + index">
+                    <td>{{ alert.code }}</td>
+                    <td>{{ alert.severity }}</td>
+                    <td>{{ alert.message }}</td>
+                  </tr>
+                </tbody>
+              </table>
             </article>
           </div>
         </section>
