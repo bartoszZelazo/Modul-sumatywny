@@ -1,0 +1,32 @@
+﻿ID;Dział;Rodzaj usługi;Podrodzaj usługi;Usługa
+1;IT ;---;---;---
+1.1;IT ;Koszty Administracyjne;---;---
+1.1.1;IT ;Koszty Administracyjne;Dodatkowe czynności;---
+1.1.1.1;IT ;Koszty Administracyjne;Dodatkowe czynności;Rh / szt  (x Ilość godzin)
+1.1.1.2;IT ;Koszty Administracyjne;Dodatkowe czynności;Kwota ustalona
+1.2;IT ;Systemy;---;---
+1.2.1;IT ;Systemy;Enova;---
+1.2.1.1;IT ;Systemy;Enova;Koszt wdrożenia usługi
+1.2.1.2;IT ;Systemy;Enova;Opłata miesięczna
+2;Płace;---;---;---
+2.1;Płace;Koszty Płacowcowe;---;---
+2.1.1;Płace;Koszty Płacowcowe;Wynagrodzenia OFP ;---
+2.1.1.1;Płace;Koszty Płacowcowe;Wynagrodzenia OFP ;Administrowanie wynagrodzeniami Kwota ustalona
+2.1.1.2;Płace;Koszty Płacowcowe;Wynagrodzenia OFP ;Administrowanie wynagrodzeniami stawka (x liczba osób OFP)
+2.2;Płace;PIT (Opłata za wystawienie dokumentu);---;---
+2.2.1;Płace;PIT (Opłata za wystawienie dokumentu);PIT 11;---
+2.2.1.1;Płace;PIT (Opłata za wystawienie dokumentu);PIT 11;E-PIT (stawka x ilość)
+2.2.1.2;Płace;PIT (Opłata za wystawienie dokumentu);PIT 11;Wydruk
+2.2.1.3;Płace;PIT (Opłata za wystawienie dokumentu);PIT 11;Wystawienie i wysyłka (stawka x ilość)
+2.2.2;Płace;PIT (Opłata za wystawienie dokumentu);PIT 8C;---
+2.2.2.1;Płace;PIT (Opłata za wystawienie dokumentu);PIT 8C;E-PIT (stawka x ilość)
+2.2.2.2;Płace;PIT (Opłata za wystawienie dokumentu);PIT 8C;Wydruk
+2.2.2.3;Płace;PIT (Opłata za wystawienie dokumentu);PIT 8C;Wystawienie i wysyłka (stawka x ilość)
+3;Kadry;---;---;---
+3.1;Kadry;Koszty Administracyjne;---;---
+3.1.1;Kadry;Koszty Administracyjne;Administracja kadrowa ;
+3.1.1.1;Kadry;Koszty Administracyjne;Administracja kadrowa ;Rh / szt  (x Ilość godzin)
+3.1.1.2;Kadry;Koszty Administracyjne;Administracja kadrowa ;Kwota ustalona (dodatkowa informacja o godzianach wykorzystanych)
+3.1.2;Kadry;Koszty Administracyjne;Dodatkowe czynności;---
+3.1.2.1;Kadry;Koszty Administracyjne;Dodatkowe czynności;Rh / szt  (x Ilość godzin)
+3.1.2.2;Kadry;Koszty Administracyjne;Dodatkowe czynności;Kwota ustalona

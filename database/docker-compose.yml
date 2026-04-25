@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: password123
       POSTGRES_DB: app_database
     ports:
-      - "5432:5432"
+      - "8000:5432"
     volumes:
       # Automatyczne tworzenie tabeli przy starcie
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql
