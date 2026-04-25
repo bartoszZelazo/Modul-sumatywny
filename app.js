@@ -11,8 +11,8 @@ createApp({
       error: '',
       kpis: [
         { title: 'Koszt calkowity', value: '-', trend: 'LIVE', note: 'Dane z bazy' },
-        { title: 'Godziny lacznie', value: '-', trend: 'LIVE', note: 'Dane z bazy' },
-        { title: 'Sredni koszt godz.', value: '-', trend: 'LIVE', note: 'Dane z bazy' },
+        { title: 'Przychod netto', value: '-', trend: 'LIVE', note: 'Dane CRM' },
+        { title: 'Marza laczna', value: '-', trend: 'LIVE', note: 'Przychod - koszt' },
         { title: 'Liczba alertow', value: '-', trend: 'LIVE', note: 'Dane z bazy' }
       ],
       clients: [],
@@ -103,22 +103,23 @@ createApp({
     },
     updateKpis() {
       const totalCost = this.clients.reduce((sum, item) => sum + this.toNumber(item.total_cost), 0);
-      const totalHours = this.clients.reduce((sum, item) => sum + this.toNumber(item.total_hours), 0);
-      const avgHourlyCost = totalHours > 0 ? totalCost / totalHours : 0;
+      const totalRevenue = this.clients.reduce((sum, item) => sum + this.toNumber(item.revenue_net), 0);
+      const totalMargin = totalRevenue - totalCost;
+      const totalMarginPct = totalRevenue > 0 ? (totalMargin / totalRevenue) * 100 : 0;
 
       this.kpis = [
         { title: 'Koszt calkowity', value: this.formatCurrency(totalCost), trend: 'LIVE', note: 'Na podstawie timesheetow' },
-        { title: 'Godziny lacznie', value: this.formatHours(totalHours), trend: 'LIVE', note: 'Na podstawie timesheetow' },
-        { title: 'Sredni koszt godz.', value: this.formatHourly(avgHourlyCost), trend: 'LIVE', note: 'Koszt / godzina' },
-        { title: 'Liczba alertow', value: String(this.alerts.length), trend: 'LIVE', note: 'Reguly rentownosci' }
+        { title: 'Przychod netto', value: this.formatCurrency(totalRevenue), trend: 'LIVE', note: 'Po rabatach CRM' },
+        { title: 'Marza laczna', value: `${this.formatCurrency(totalMargin)} (${totalMarginPct.toFixed(1)}%)`, trend: 'LIVE', note: 'Przychod netto - koszt' },
+        { title: 'Liczba alertow', value: String(this.alerts.length), trend: 'LIVE', note: 'Reguly rentownosci' },
       ];
     },
     updateCharts() {
       const topClients = this.clients.slice(0, 12);
       const topServices = this.services.slice(0, 12);
 
-      this.revenueSeries = topClients.map((item) => this.toNumber(item.total_cost));
-      this.marginSeries = topServices.map((item) => this.toNumber(item.avg_hourly_cost));
+      this.revenueSeries = topClients.map((item) => this.toNumber(item.revenue_net));
+      this.marginSeries = topServices.map((item) => this.toNumber(item.margin_pct));
       this.slaSeries = this.clients.slice(0, 8).map((item) => {
         const hours = this.toNumber(item.total_hours);
         return Math.min(100, Math.max(0, Math.round((hours / 10) * 100)));
@@ -264,8 +265,8 @@ createApp({
               <div class="mini-chart-grid">
                 <div class="mini-chart">
                   <div class="chart-header">
-                    <strong>Koszt klientow</strong>
-                    <span>Top 12 klientow po koszcie</span>
+                    <strong>Przychod netto klientow</strong>
+                    <span>Top 12 klientow po przychodzie</span>
                   </div>
                   <svg viewBox="0 0 280 120" class="sparkline" preserveAspectRatio="none" aria-label="Wykres kosztu klientow">
                     <defs>
@@ -280,8 +281,8 @@ createApp({
                 </div>
                 <div class="mini-chart">
                   <div class="chart-header">
-                    <strong>Sredni koszt godzinowy uslug</strong>
-                    <span>Top 12 uslug</span>
+                    <strong>Marza % uslug</strong>
+                    <span>Top 12 uslug po marzy</span>
                   </div>
                   <svg viewBox="0 0 280 120" class="sparkline" preserveAspectRatio="none" aria-label="Wykres kosztu godzinowego uslug">
                     <defs>
@@ -351,6 +352,8 @@ createApp({
                     <th>Klient</th>
                     <th>Godziny</th>
                     <th>Koszt</th>
+                    <th>Przychod netto</th>
+                    <th>Marza %</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -358,6 +361,8 @@ createApp({
                     <td>{{ item.label }}</td>
                     <td>{{ formatHours(item.total_hours) }}</td>
                     <td>{{ formatCurrency(item.total_cost) }}</td>
+                    <td>{{ formatCurrency(item.revenue_net) }}</td>
+                    <td>{{ toNumber(item.margin_pct).toFixed(1) }}%</td>
                   </tr>
                 </tbody>
               </table>
@@ -371,6 +376,7 @@ createApp({
                     <th>Usluga</th>
                     <th>Godziny</th>
                     <th>Sredni koszt/h</th>
+                    <th>Marza %</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -378,6 +384,7 @@ createApp({
                     <td>{{ item.label }}</td>
                     <td>{{ formatHours(item.total_hours) }}</td>
                     <td>{{ formatHourly(item.avg_hourly_cost) }}</td>
+                    <td>{{ toNumber(item.margin_pct).toFixed(1) }}%</td>
                   </tr>
                 </tbody>
               </table>
@@ -391,6 +398,7 @@ createApp({
                     <th>Proces</th>
                     <th>Godziny</th>
                     <th>Koszt</th>
+                    <th>Marza %</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -398,6 +406,7 @@ createApp({
                     <td>{{ item.label }}</td>
                     <td>{{ formatHours(item.total_hours) }}</td>
                     <td>{{ formatCurrency(item.total_cost) }}</td>
+                    <td>{{ toNumber(item.margin_pct).toFixed(1) }}%</td>
                   </tr>
                 </tbody>
               </table>
