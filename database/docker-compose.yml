@@ -1,0 +1,16 @@
+version: '3.8'
+services:
+  db:
+    image: postgres:latest
+    container_name: postgres_mobile_app
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: app_database
+    ports:
+      - "5432:5432"
+    volumes:
+      # Automatyczne tworzenie tabeli przy starcie
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+      # Udostępnienie pliku CSV kontenerowi
+      - ./cennik.xlsx:/tmp/cennik.xlsx

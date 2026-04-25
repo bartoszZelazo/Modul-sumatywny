@@ -15,17 +15,6 @@ createApp({
       revenueSeries: [42, 48, 45, 53, 61, 58, 66, 71, 77, 74, 81, 92],
       marginSeries: [28, 30, 31, 29, 33, 35, 37, 36, 39, 40, 41, 44],
       slaSeries: [88, 86, 89, 91, 90, 92, 93, 94],
-      clientMix: [
-        { label: 'Klient A', value: 38, color: '#ff6a1a' },
-        { label: 'Klient B', value: 24, color: '#6fa8dc' },
-        { label: 'Klient C', value: 18, color: '#2f7dca' },
-        { label: 'Inni', value: 20, color: '#c7cbe2' }
-      ],
-      crmHighlights: [
-        { label: 'Aktywne konta', value: '18' },
-        { label: 'Nowe sprawy', value: '24' },
-        { label: 'Ryzyko kontraktu', value: '3' }
-      ]
     };
   },
   methods: {
