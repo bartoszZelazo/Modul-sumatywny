@@ -778,6 +778,15 @@ input {
     grid-column: span 6;
 }
 
+.plot-card {
+    grid-column: span 12;
+}
+
+.plotly-container {
+    min-height: 520px;
+    margin-top: 12px;
+}
+
 .data-table {
     width: 100%;
     border-collapse: collapse;
@@ -821,7 +830,8 @@ input {
     .kpi-card,
     .dashboard-card,
     .sidebar-card,
-    .data-card {
+    .data-card,
+    .plot-card {
         grid-column: span 12;
     }
 

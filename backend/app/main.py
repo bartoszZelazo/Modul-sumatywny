@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.charts import router as charts_router
 from app.api.routes.health import router as health_router
 from app.api.routes.profitability import router as profitability_router
 from app.core.config import settings
@@ -17,3 +18,4 @@ app.add_middleware(
 
 app.include_router(health_router, prefix="/api/v1")
 app.include_router(profitability_router, prefix="/api/v1")
+app.include_router(charts_router, prefix="/api/charts")

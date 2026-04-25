@@ -4,11 +4,14 @@ createApp({
   data() {
     return {
       apiBaseUrl: 'http://localhost:8001/api/v1',
+      chartsApiBaseUrl: 'http://localhost:8001/api/charts',
       searchTerm: '',
       industry: '',
       crmState: 'Warstwa nakladki gotowa do podpiecia CRM',
       loading: false,
+      chartsLoading: false,
       error: '',
+      chartsError: '',
       kpis: [
         { title: 'Koszt calkowity', value: '-', trend: 'LIVE', note: 'Dane z bazy' },
         { title: 'Przychod netto', value: '-', trend: 'LIVE', note: 'Dane CRM' },
@@ -101,6 +104,39 @@ createApp({
       }
       return response.json();
     },
+    async fetchChartJson(path, query = {}) {
+      const params = new URLSearchParams();
+      Object.entries(query).forEach(([key, value]) => {
+        if (value !== null && value !== undefined && value !== '') {
+          params.set(key, String(value));
+        }
+      });
+      const url = `${this.chartsApiBaseUrl}${path}${params.toString() ? `?${params.toString()}` : ''}`;
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`Blad wykresu: ${response.status}`);
+      }
+      return response.json();
+    },
+    async renderPlot(containerId, figure) {
+      if (!window.Plotly) {
+        throw new Error('Brak biblioteki Plotly na froncie.');
+      }
+      const chartContainer = document.getElementById(containerId);
+      if (!chartContainer) {
+        return;
+      }
+      await window.Plotly.react(
+        chartContainer,
+        figure.data || [],
+        figure.layout || {},
+        {
+          responsive: true,
+          displaylogo: false,
+          displayModeBar: true,
+        }
+      );
+    },
     updateKpis() {
       const totalCost = this.clients.reduce((sum, item) => sum + this.toNumber(item.total_cost), 0);
       const totalRevenue = this.clients.reduce((sum, item) => sum + this.toNumber(item.revenue_net), 0);
@@ -159,10 +195,37 @@ createApp({
       } finally {
         this.loading = false;
       }
+    },
+    async loadInteractiveCharts() {
+      this.chartsLoading = true;
+      this.chartsError = '';
+      try {
+        const customerCandidate = Number.parseInt(this.searchTerm, 10);
+        const customerId = Number.isFinite(customerCandidate) ? customerCandidate : undefined;
+        const [waterfall, sunburst, inflation] = await Promise.all([
+          this.fetchChartJson('/waterfall-profitability', { customer_id: customerId }),
+          this.fetchChartJson('/sunburst-utilization'),
+          this.fetchChartJson('/inflation-simulation', { inflation_rate: 0.005, months: 12 }),
+        ]);
+        await this.$nextTick();
+        await Promise.all([
+          this.renderPlot('chart-waterfall', waterfall),
+          this.renderPlot('chart-sunburst', sunburst),
+          this.renderPlot('chart-inflation', inflation),
+        ]);
+      } catch (err) {
+        this.chartsError = err?.message || 'Nie udalo sie zaladowac wykresow Plotly.';
+      } finally {
+        this.chartsLoading = false;
+      }
+    },
+    async refreshAllData() {
+      await this.loadProfitability();
+      await this.loadInteractiveCharts();
     }
   },
   mounted() {
-    this.loadProfitability();
+    this.refreshAllData();
   },
   template: `
     <div>
@@ -174,6 +237,7 @@ createApp({
           </div>
           <nav class="nav" aria-label="Glowna nawigacja">
             <a href="#dashboard">Dashboard</a>
+            <a href="#interactive-charts">Wykresy</a>
             <a href="#crm-overlay">CRM</a>
             <a href="#powerbi">Power BI</a>
           </nav>
@@ -237,7 +301,7 @@ createApp({
                     <option>Executive Search</option>
                   </select>
                 </div>
-                <button class="cta" @click="loadProfitability">Odswiez dane z API</button>
+                <button class="cta" @click="refreshAllData">Odswiez dane z API</button>
               </div>
               <p v-if="loading" class="status-note">Ladowanie danych...</p>
               <p v-if="error" class="status-note error">{{ error }}</p>
@@ -332,6 +396,31 @@ createApp({
                 <strong>Embed lub API</strong>
                 <p>Widok na raport Power BI albo dane z API FastAPI.</p>
               </div>
+            </article>
+          </div>
+        </section>
+
+        <section class="section" id="interactive-charts">
+          <div class="section-header">
+            <div>
+              <h2>Interaktywne wykresy Plotly</h2>
+              <p>Wykresy menedzerskie osadzone bezposrednio z endpointow FastAPI.</p>
+            </div>
+          </div>
+          <p v-if="chartsLoading" class="status-note">Ladowanie wykresow...</p>
+          <p v-if="chartsError" class="status-note error">{{ chartsError }}</p>
+          <div class="card-grid">
+            <article class="card plot-card">
+              <h3>Waterfall: rentownosc klienta</h3>
+              <div id="chart-waterfall" class="plotly-container"></div>
+            </article>
+            <article class="card plot-card">
+              <h3>Sunburst: wykorzystanie czasu</h3>
+              <div id="chart-sunburst" class="plotly-container"></div>
+            </article>
+            <article class="card plot-card">
+              <h3>Symulacja inflacyjna</h3>
+              <div id="chart-inflation" class="plotly-container"></div>
             </article>
           </div>
         </section>
