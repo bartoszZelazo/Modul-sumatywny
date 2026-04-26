@@ -11,6 +11,17 @@ from app.db.session import get_db
 
 router = APIRouter(tags=["charts"])
 
+BRAND_COLORS = {
+    "nav": "#22004b",
+    "nav_light": "#8a63d2",
+    "accent": "#ff6a1a",
+    "accent_soft": "#ffb287",
+    "blue": "#6fa8dc",
+    "blue_dark": "#2f7dca",
+    "text": "#334155",
+    "surface": "#f7f6fb",
+}
+
 
 def _labor_dataframe(db: Session, start_date: date | None = None, end_date: date | None = None) -> pd.DataFrame:
     labor_sql = text(
@@ -21,7 +32,7 @@ def _labor_dataframe(db: Session, start_date: date | None = None, end_date: date
             ts.rodzaj_czynnosci_id,
             ts.czynnosc_id,
             ts.prac_id,
-            COALESCE(tp.jednostka, 'Nieznany dzial') AS dzial,
+            COALESCE(tp.jednostka, 'Nieznany dział') AS dzial,
             COALESCE(tp.imie, '') || ' ' || COALESCE(tp.nazwisko, '') AS pracownik,
             COALESCE(NULLIF(REPLACE(TRIM(ts.czas_zadania_h), ',', '.'), ''), '0')::numeric AS hours,
             COALESCE(tp.stawka, 0)::numeric AS monthly_rate
@@ -95,7 +106,7 @@ def waterfall_profitability(
     total_cost = float(cost_by_department["labor_cost"].sum())
     margin = float(customer_revenue - total_cost)
 
-    x_labels = ["Przychod netto"] + cost_by_department["dzial"].tolist() + ["Marza brutto"]
+    x_labels = ["Przychód netto"] + cost_by_department["dzial"].tolist() + ["Marża brutto"]
     y_values = [float(customer_revenue)] + (-cost_by_department["labor_cost"]).tolist() + [0]
     measures = ["absolute"] + ["relative"] * len(cost_by_department) + ["total"]
 
@@ -106,17 +117,20 @@ def waterfall_profitability(
             measure=measures,
             x=x_labels,
             y=y_values,
-            decreasing={"marker": {"color": "#d64545"}},
-            increasing={"marker": {"color": "#2e7d32"}},
-            totals={"marker": {"color": "#1f4e79"}},
+            decreasing={"marker": {"color": BRAND_COLORS["nav_light"]}},
+            increasing={"marker": {"color": BRAND_COLORS["accent"]}},
+            totals={"marker": {"color": BRAND_COLORS["nav"]}},
             connector={"line": {"color": "#7a7a7a", "width": 1}},
             hovertemplate="%{x}<br>%{y:,.2f} PLN<extra></extra>",
         )
     )
     fig.update_layout(
         template="plotly_white",
-        title=f"Rentownosc klienta {selected_customer}: przychod -> koszty dzialow -> marza",
+        title=f"Rentowność klienta {selected_customer}: przychód, koszty działów i marża brutto",
         yaxis_title="Kwota (PLN)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor=BRAND_COLORS["surface"],
+        font=dict(color=BRAND_COLORS["text"]),
         showlegend=False,
         margin=dict(l=40, r=20, t=80, b=40),
         annotations=[
@@ -126,8 +140,8 @@ def waterfall_profitability(
                 xref="paper",
                 yref="paper",
                 showarrow=False,
-                text=f"Przychod: {customer_revenue:,.2f} PLN | Koszt: {total_cost:,.2f} PLN | Marza: {margin:,.2f} PLN",
-                font=dict(size=12, color="#334155"),
+                text=f"Przychód: {customer_revenue:,.2f} PLN | Koszt: {total_cost:,.2f} PLN | Marża: {margin:,.2f} PLN",
+                font=dict(size=12, color=BRAND_COLORS["text"]),
             )
         ],
     )
@@ -142,7 +156,7 @@ def sunburst_utilization(
 ) -> Response:
     labor_df = _labor_dataframe(db, start_date, end_date)
     if labor_df.empty:
-        raise HTTPException(status_code=404, detail="Brak danych timesheet do wykresu utilization.")
+        raise HTTPException(status_code=404, detail="Brak danych timesheet do wykresu wykorzystania.")
 
     utilization_df = (
         labor_df.groupby(["dzial", "pracownik", "klient"], as_index=False)["hours"].sum().rename(columns={"hours": "godziny"})
@@ -153,14 +167,23 @@ def sunburst_utilization(
         path=["dzial", "pracownik", "klient"],
         values="godziny",
         color="godziny",
-        color_continuous_scale="Blues",
+        color_continuous_scale=[
+            [0.0, BRAND_COLORS["accent_soft"]],
+            [0.5, BRAND_COLORS["blue"]],
+            [1.0, BRAND_COLORS["nav"]],
+        ],
         template="plotly_white",
-        title="Wykorzystanie czasu i struktura kosztow: Dzial -> Pracownik -> Klient",
+        title="Wykorzystanie czasu i struktura kosztów według działu, pracownika i klienta",
     )
     fig.update_traces(
-        hovertemplate="<b>%{label}</b><br>Godziny: %{value:.2f} h<br>Udzial: %{percentParent}<extra></extra>",
+        hovertemplate="<b>%{label}</b><br>Godziny: %{value:.2f} h<br>Udział: %{percentParent:.2%}<extra></extra>",
     )
-    fig.update_layout(margin=dict(l=10, r=10, t=80, b=10))
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor=BRAND_COLORS["surface"],
+        font=dict(color=BRAND_COLORS["text"]),
+        margin=dict(l=10, r=10, t=80, b=10),
+    )
     return Response(content=fig.to_json(), media_type="application/json")
 
 
@@ -193,9 +216,9 @@ def inflation_simulation(
             x=timeline,
             y=revenue_line,
             mode="lines+markers",
-            name="Przychod (stala cena)",
-            line=dict(color="#1f4e79", width=3),
-            hovertemplate="Miesiac: %{x|%Y-%m}<br>Przychod: %{y:,.2f} PLN<extra></extra>",
+            name="Przychód (stała cena)",
+            line=dict(color=BRAND_COLORS["accent"], width=3),
+            hovertemplate="Miesiąc: %{x|%Y-%m}<br>Przychód: %{y:,.2f} PLN<extra></extra>",
         )
     )
     fig.add_trace(
@@ -204,8 +227,8 @@ def inflation_simulation(
             y=cost_line,
             mode="lines+markers",
             name="Koszt (inflacja m/m)",
-            line=dict(color="#d64545", width=3),
-            hovertemplate="Miesiac: %{x|%Y-%m}<br>Koszt: %{y:,.2f} PLN<extra></extra>",
+            line=dict(color=BRAND_COLORS["blue_dark"], width=3),
+            hovertemplate="Miesiąc: %{x|%Y-%m}<br>Koszt: %{y:,.2f} PLN<extra></extra>",
         )
     )
     fig.add_trace(
@@ -213,20 +236,23 @@ def inflation_simulation(
             x=timeline,
             y=margin_line,
             mode="lines",
-            name="Marza",
-            line=dict(color="#2e7d32", dash="dot", width=2),
-            hovertemplate="Miesiac: %{x|%Y-%m}<br>Marza: %{y:,.2f} PLN<extra></extra>",
+            name="Marża",
+            line=dict(color=BRAND_COLORS["nav_light"], dash="dot", width=2),
+            hovertemplate="Miesiąc: %{x|%Y-%m}<br>Marża: %{y:,.2f} PLN<extra></extra>",
         )
     )
 
     fig.update_layout(
         template="plotly_white",
-        title=f"Symulacja inflacyjna: stala cena vs rosnacy koszt ({inflation_rate * 100:.2f}% m/m)",
+        title=f"Symulacja inflacyjna: stała cena vs rosnący koszt ({inflation_rate * 100:.2f}% m/m)",
         xaxis=dict(
-            title="Miesiac",
+            title="Miesiąc",
             rangeslider=dict(visible=True),
             type="date",
         ),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor=BRAND_COLORS["surface"],
+        font=dict(color=BRAND_COLORS["text"]),
         yaxis_title="Kwota (PLN)",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
         margin=dict(l=40, r=20, t=80, b=40),

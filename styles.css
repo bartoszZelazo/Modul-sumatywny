@@ -23,7 +23,7 @@ html {
 
 body {
     margin: 0;
-    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: "Manrope", Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     color: var(--text);
     background:
         radial-gradient(circle at top left, rgba(255, 106, 26, 0.08), transparent 20%),
@@ -100,6 +100,18 @@ input {
     max-width: 1320px;
     margin: 0 auto;
     padding: 72px 28px 48px;
+}
+
+.hero::before {
+    content: "";
+    position: absolute;
+    inset: 34px 16px auto auto;
+    width: 260px;
+    height: 260px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 106, 26, 0.12), transparent 68%);
+    filter: blur(2px);
+    pointer-events: none;
 }
 
 .hero-grid {
@@ -199,6 +211,11 @@ input {
     border-radius: 24px;
     box-shadow: var(--shadow);
     padding: 22px;
+}
+
+.search-panel:hover {
+    transform: translateY(-1px);
+    transition: transform 0.18s ease;
 }
 
 .crm-strip {
@@ -317,6 +334,16 @@ input {
     background: #ff7d35;
 }
 
+.cta:disabled {
+    cursor: progress;
+    opacity: 0.72;
+    transform: none;
+}
+
+.cta.is-loading {
+    box-shadow: 0 10px 24px rgba(255, 106, 26, 0.16);
+}
+
 .section {
     max-width: 1320px;
     margin: 0 auto;
@@ -390,12 +417,8 @@ input {
 }
 
 .dashboard-card {
-    grid-column: span 8;
+    grid-column: span 12;
     min-height: 420px;
-}
-
-.sidebar-card {
-    grid-column: span 4;
 }
 
 .chart-wrap {
@@ -428,29 +451,6 @@ input {
     height: 100%;
     border-radius: inherit;
     background: linear-gradient(90deg, var(--accent), var(--accent-2));
-}
-
-.pbi-frame {
-    border: 1px dashed rgba(34, 0, 75, 0.2);
-    border-radius: 22px;
-    padding: 22px;
-    min-height: 320px;
-    display: grid;
-    align-content: center;
-    gap: 12px;
-    background:
-        linear-gradient(180deg, rgba(34, 0, 75, 0.04), rgba(34, 0, 75, 0.01));
-}
-
-.pbi-badge {
-    display: inline-flex;
-    width: fit-content;
-    padding: 8px 12px;
-    border-radius: 999px;
-    background: rgba(255, 106, 26, 0.12);
-    color: #9b3b00;
-    font-weight: 700;
-    font-size: 0.88rem;
 }
 
 .feature-list {
@@ -530,6 +530,25 @@ input {
     font-size: 0.88rem;
 }
 
+.mini-insight {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    margin: 0 0 10px;
+}
+
+.mini-insight span {
+    color: var(--muted);
+    font-size: 0.82rem;
+}
+
+.mini-insight strong {
+    color: var(--text);
+    font-size: 0.95rem;
+    letter-spacing: -0.01em;
+}
+
 .sparkline {
     width: 100%;
     height: 120px;
@@ -540,28 +559,75 @@ input {
     height: 160px;
 }
 
-.vertical-bars {
+.insight-grid {
     display: grid;
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin: 16px 0 14px;
+}
+
+.insight-item {
+    border: 1px solid rgba(34, 0, 75, 0.08);
+    border-radius: 14px;
+    padding: 12px 12px 10px;
+    background: rgba(255, 255, 255, 0.88);
+}
+
+.insight-item span {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-bottom: 6px;
+}
+
+.insight-item strong {
+    display: block;
+    font-size: 0.96rem;
+    line-height: 1.2;
+    margin-bottom: 4px;
+}
+
+.insight-item small {
+    color: var(--muted);
+    font-size: 0.78rem;
+}
+
+.vertical-bars {
+    display: flex;
+    gap: 8px;
     align-items: end;
-    height: 120px;
+    min-height: 112px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 4px;
 }
 
 .v-bar-wrap {
     display: grid;
-    gap: 6px;
+    gap: 4px;
     justify-items: center;
+    min-width: 56px;
 }
 
 .v-bar-value {
-    font-size: 0.82rem;
+    font-size: 0.76rem;
     color: var(--muted);
 }
 
+.v-bar-label {
+    font-size: 0.72rem;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.1;
+    max-width: 56px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .v-bar {
-    width: 100%;
-    min-height: 100px;
+    width: 54px;
+    min-height: 78px;
     border-radius: 999px;
     background: rgba(111, 168, 220, 0.12);
     display: flex;
@@ -819,7 +885,8 @@ input {
     .crm-shell,
     .crm-panels,
     .crm-topline,
-    .mini-chart-grid {
+    .mini-chart-grid,
+    .insight-grid {
         grid-template-columns: 1fr;
     }
 
@@ -829,7 +896,6 @@ input {
 
     .kpi-card,
     .dashboard-card,
-    .sidebar-card,
     .data-card,
     .plot-card {
         grid-column: span 12;

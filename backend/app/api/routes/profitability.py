@@ -287,7 +287,7 @@ def profitability_alerts(
                     severity="warning",
                     scope="client",
                     ref=client_key,
-                    message=f"Klient {client_key}: koszt {total_cost} przekracza prog {cost_threshold}.",
+                    message=f"Klient {client_key}: koszt {total_cost} przekracza próg {cost_threshold}.",
                 )
             )
         if avg_hourly_cost > hourly_cost_threshold:
@@ -297,7 +297,7 @@ def profitability_alerts(
                     severity="info",
                     scope="client",
                     ref=client_key,
-                    message=f"Klient {client_key}: sredni koszt godzinowy {avg_hourly_cost} przekracza prog {hourly_cost_threshold}.",
+                    message=f"Klient {client_key}: średni koszt godzinowy {avg_hourly_cost} przekracza próg {hourly_cost_threshold}.",
                 )
             )
         if revenue_net <= 0:
@@ -307,7 +307,7 @@ def profitability_alerts(
                     severity="warning",
                     scope="client",
                     ref=client_key,
-                    message=f"Klient {client_key}: brak przychodu do pelnego liczenia marzy.",
+                    message=f"Klient {client_key}: brak przychodu do pełnego liczenia marży.",
                 )
             )
         elif margin_pct < min_margin_pct:
@@ -317,7 +317,7 @@ def profitability_alerts(
                     severity="warning",
                     scope="client",
                     ref=client_key,
-                    message=f"Klient {client_key}: marza {margin_pct:.2f}% jest ponizej progu {min_margin_pct}%.",
+                    message=f"Klient {client_key}: marża {margin_pct:.2f}% jest poniżej progu {min_margin_pct}%.",
                 )
             )
         if max_discount_pct > discount_threshold:
@@ -327,7 +327,7 @@ def profitability_alerts(
                     severity="info",
                     scope="client",
                     ref=client_key,
-                    message=f"Klient {client_key}: rabat maksymalny {max_discount_pct:.2f}% przekracza prog {discount_threshold}%.",
+                    message=f"Klient {client_key}: rabat maksymalny {max_discount_pct:.2f}% przekracza próg {discount_threshold}%.",
                 )
             )
 
