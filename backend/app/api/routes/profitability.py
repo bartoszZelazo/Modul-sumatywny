@@ -60,7 +60,7 @@ def _query_aggregates(
                 ts.rodzaj_czynnosci_nazwa,
                 ts.czynnosc_id,
                 ts.czynnosc_nazwa,
-                COALESCE(NULLIF(REPLACE(TRIM(ts.czas_zadania_h), ',', '.'), ''), '0')::numeric AS hours,
+                COALESCE(ts.czas_zadania_h, 0)::numeric AS hours,
                 COALESCE(tp.stawka, 0)::numeric AS monthly_rate
             FROM timesheety ts
             LEFT JOIN t_prac tp ON tp.prac_id = ts.prac_id
@@ -228,7 +228,7 @@ def profitability_alerts(
         WITH normalized AS (
             SELECT
                 ts.customer_id,
-                COALESCE(NULLIF(REPLACE(TRIM(ts.czas_zadania_h), ',', '.'), ''), '0')::numeric AS hours,
+                COALESCE(ts.czas_zadania_h, 0)::numeric AS hours,
                 COALESCE(tp.stawka, 0)::numeric AS monthly_rate
             FROM timesheety ts
             LEFT JOIN t_prac tp ON tp.prac_id = ts.prac_id

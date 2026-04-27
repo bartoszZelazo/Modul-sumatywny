@@ -34,7 +34,7 @@ def _labor_dataframe(db: Session, start_date: date | None = None, end_date: date
             ts.prac_id,
             COALESCE(tp.jednostka, 'Nieznany dział') AS dzial,
             COALESCE(tp.imie, '') || ' ' || COALESCE(tp.nazwisko, '') AS pracownik,
-            COALESCE(NULLIF(REPLACE(TRIM(ts.czas_zadania_h), ',', '.'), ''), '0')::numeric AS hours,
+            COALESCE(ts.czas_zadania_h, 0)::numeric AS hours,
             COALESCE(tp.stawka, 0)::numeric AS monthly_rate
         FROM timesheety ts
         LEFT JOIN t_prac tp ON tp.prac_id = ts.prac_id

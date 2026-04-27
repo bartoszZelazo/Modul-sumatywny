@@ -42,7 +42,7 @@ CREATE TABLE timesheety (
     czynnosc_id VARCHAR(20),
     czynnosc_nazwa TEXT,
     data DATE,
-    czas_zadania_h VARCHAR(20) -- Importujemy jako tekst ze względu na przecinek (np. 1,5), potem można to skonwertować
+    czas_zadania_h NUMERIC(10, 2)
 );
 
 -- 4. Tabela przychodowa CRM (dane testowe do obliczania marzy)
@@ -105,7 +105,7 @@ SELECT
     czynnosc_id,
     czynnosc_nazwa,
     data,
-    czas_zadania_h
+    REPLACE(czas_zadania_h, ',', '.')::NUMERIC(10, 2)
 FROM timesheety_import;
 
 DROP TABLE timesheety_import;
@@ -135,7 +135,7 @@ WITH timesheet_seed AS (
         rodzaj_podczynnosci_nazwa,
         czynnosc_id,
         czynnosc_nazwa,
-        REPLACE(czas_zadania_h, ',', '.')::numeric AS base_hours
+        czas_zadania_h AS base_hours
     FROM timesheety
 ),
 months AS (
@@ -169,16 +169,12 @@ SELECT
         + ((m.month_no - 1) || ' months')::interval
         + ((s.seed_rn % 20) || ' days')::interval
     )::date AS data,
-    REPLACE(
-        ROUND(
-            GREATEST(
-                0.6,
-                s.base_hours * (0.75 + MOD(s.seed_rn + m.month_no, 6) * 0.08)
-            ),
-            2
-        )::text,
-        '.',
-        ','
+    ROUND(
+        GREATEST(
+            0.6,
+            s.base_hours * (0.75 + MOD(s.seed_rn + m.month_no, 6) * 0.08)
+        ),
+        2
     ) AS czas_zadania_h
 FROM timesheet_seed s
 CROSS JOIN months m;
@@ -226,5 +222,4 @@ SELECT
 FROM revenue_seed r
 CROSS JOIN months m;
 
--- Opcjonalna konwersja czasu pracy z "1,5" na format liczbowy 1.5
--- ALTER TABLE timesheety ALTER COLUMN czas_zadania_h TYPE NUMERIC(10,2) USING REPLACE(czas_zadania_h, ',', '.')::NUMERIC;
+-- czas_zadania_h jest przechowywany jako NUMERIC(10,2)
