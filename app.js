@@ -193,22 +193,11 @@ createApp({
         ]);
 
         if (inf && inf.data && inf.layout) {
-          const vMin = 20000, vMid = 22000, vMax = 90000;
-          const logMin = Math.log10(vMin), logMid = Math.log10(vMid), logMax = Math.log10(vMax);
-
-          const transform = (v) => {
-            const val = this.toNumber(v);
-            if (val <= vMid) {
-              return 0.5 * (Math.log10(Math.max(val, vMin)) - logMin) / (logMid - logMin);
-            }
-            return 0.5 + 0.5 * (Math.log10(Math.min(val, vMax)) - logMid) / (logMax - logMid);
-          };
+          inf.data = inf.data.filter(trace => trace.name && trace.name.toLowerCase().includes('koszt'));
 
           inf.data.forEach(trace => {
             if (trace.y) {
-              const originalYValues = [...trace.y];
-              trace.text = originalYValues.map(v => this.formatCurrency(v));
-              trace.y = originalYValues.map(v => transform(v));
+              trace.text = trace.y.map(v => this.formatCurrency(v));
               trace.hovertemplate = '<b>%{fullData.name}</b><br>Miesiąc: %{x}<br>Kwota: %{text}<extra></extra>';
             }
           });
@@ -217,11 +206,12 @@ createApp({
             ...inf.layout.yaxis,
             type: 'linear',
             autorange: false,
-            range: [0, 1],
-            tickvals: [transform(20000), transform(21000), transform(22000), transform(30000), transform(40000), transform(50000), transform(60000), transform(70000), transform(80000), transform(90000)],
-            ticktext: ['20k', '21k', '22k', '30k', '40k', '50k', '60k', '70k', '80k', '90k']
+            range: [20000, 23000],
+            tickvals: [20000, 20500, 21000, 21500, 22000, 22500, 23000],
+            ticktext: ['20k', '20.5k', '21k', '21.5k', '22k', '22.5k', '23k']
           };
           inf.layout.height = 500;
+          inf.layout.showlegend = true;
         }
 
         await this.$nextTick();
@@ -339,7 +329,7 @@ createApp({
           <div class="card-grid">
             <article class="card plot-card"><h3>Waterfall: rentowność</h3><div id="chart-waterfall" class="plotly-container"></div></article>
             <article class="card plot-card"><h3>Sunburst: czas</h3><div id="chart-sunburst" class="plotly-container"></div></article>
-            <article class="card plot-card"><h3>Inflacja (Log Zoom 20k-90k)</h3><div id="chart-inflation" class="plotly-container"></div></article>
+            <article class="card plot-card"><h3>Trend Kosztów (20k-23k Linear)</h3><div id="chart-inflation" class="plotly-container"></div></article>
           </div>
         </section>
 
