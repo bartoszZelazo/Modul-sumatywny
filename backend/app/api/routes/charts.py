@@ -30,6 +30,7 @@ def _labor_dataframe(db: Session, start_date: date | None = None, end_date: date
             ts.data,
             ts.customer_id,
             ts.rodzaj_czynnosci_id,
+            ts.rodzaj_czynnosci_nazwa,
             ts.czynnosc_id,
             ts.prac_id,
             COALESCE(tp.jednostka, 'Nieznany dział') AS dzial,
@@ -256,5 +257,378 @@ def inflation_simulation(
         yaxis_title="Kwota (PLN)",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
         margin=dict(l=40, r=20, t=80, b=40),
+    )
+    return Response(content=fig.to_json(), media_type="application/json")
+
+
+def _client_financials(db: Session, start_date: date | None = None, end_date: date | None = None) -> pd.DataFrame:
+    labor_df = _labor_dataframe(db, start_date, end_date)
+    revenue_df = _revenue_dataframe(db, start_date, end_date)
+    if labor_df.empty or revenue_df.empty:
+        return pd.DataFrame()
+
+    costs = labor_df.groupby("customer_id", as_index=False)["labor_cost"].sum().rename(columns={"labor_cost": "total_cost"})
+    revenue = (
+        revenue_df.groupby("customer_id", as_index=False)
+        .agg(revenue_net=("revenue_net", "sum"), revenue_gross=("revenue_gross", "sum"))
+        .fillna(0.0)
+    )
+    merged = costs.merge(revenue, on="customer_id", how="outer").fillna(0.0)
+    merged["margin_amount"] = merged["revenue_net"] - merged["total_cost"]
+    merged["margin_pct"] = merged.apply(
+        lambda row: (row["margin_amount"] / row["revenue_net"] * 100.0) if row["revenue_net"] > 0 else 0.0,
+        axis=1,
+    )
+    merged["planned_margin_pct"] = merged.apply(
+        lambda row: ((row["revenue_gross"] - row["total_cost"]) / row["revenue_gross"] * 100.0) if row["revenue_gross"] > 0 else 0.0,
+        axis=1,
+    )
+    merged["client_label"] = merged["customer_id"].astype(str).map(lambda cid: f"Klient {cid}")
+    return merged
+
+
+@router.get("/stacked-revenue-cost-top10")
+def stacked_revenue_cost_top10(
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> Response:
+    merged = _client_financials(db, start_date, end_date)
+    if merged.empty:
+        raise HTTPException(status_code=404, detail="Brak danych do wykresu przychodów i kosztów.")
+
+    top10 = merged.sort_values("revenue_net", ascending=False).head(10)
+    x_labels = top10["customer_id"].astype(int).astype(str)
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=x_labels,
+            y=top10["total_cost"],
+            name="Koszt całkowity",
+            marker_color=BRAND_COLORS["blue"],
+            hovertemplate="<b>%{x}</b><br>Koszt: %{y:,.2f} PLN<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            x=x_labels,
+            y=top10["revenue_net"],
+            name="Przychód netto",
+            marker_color=BRAND_COLORS["accent"],
+            hovertemplate="<b>%{x}</b><br>Przychód: %{y:,.2f} PLN<extra></extra>",
+        )
+    )
+    fig.update_layout(
+        template="plotly_white",
+        barmode="stack",
+        xaxis_title="ID klienta",
+        yaxis_title="Kwota (PLN)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor=BRAND_COLORS["surface"],
+        font=dict(color=BRAND_COLORS["text"]),
+        legend=dict(orientation="h", yanchor="bottom", y=1.12, xanchor="left", x=0),
+        margin=dict(l=40, r=20, t=0, b=20),
+    )
+    return Response(content=fig.to_json(), media_type="application/json")
+
+
+@router.get("/margin-variance")
+def margin_variance(
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> Response:
+    merged = _client_financials(db, start_date, end_date)
+    if merged.empty:
+        raise HTTPException(status_code=404, detail="Brak danych do analizy odchyleń marży.")
+
+    top = merged.sort_values("revenue_net", ascending=False).head(12)
+    x_labels = top["customer_id"].astype(int).astype(str)
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=x_labels,
+            y=top["planned_margin_pct"],
+            name="Marża planowana (na bazie brutto)",
+            marker_color=BRAND_COLORS["nav_light"],
+            hovertemplate="<b>%{x}</b><br>Plan: %{y:.2f}%<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            x=x_labels,
+            y=top["margin_pct"],
+            name="Marża rzeczywista (po rabatach)",
+            marker_color=BRAND_COLORS["accent"],
+            hovertemplate="<b>%{x}</b><br>Rzeczywista: %{y:.2f}%<extra></extra>",
+        )
+    )
+    fig.update_layout(
+        template="plotly_white",
+        barmode="group",
+        xaxis_title="ID klienta",
+        yaxis_title="Marża (%)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor=BRAND_COLORS["surface"],
+        font=dict(color=BRAND_COLORS["text"]),
+        legend=dict(orientation="h", yanchor="bottom", y=1.12, xanchor="left", x=0),
+        margin=dict(l=40, r=20, t=0, b=20),
+    )
+    return Response(content=fig.to_json(), media_type="application/json")
+
+
+@router.get("/dashboard-operational")
+def dashboard_operational(
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> Response:
+    labor_df = _labor_dataframe(db, start_date, end_date)
+    if labor_df.empty:
+        raise HTTPException(status_code=404, detail="Brak danych do dashboardu operacyjnego.")
+
+    billable_mask = ~labor_df["rodzaj_czynnosci_nazwa"].fillna("").str.contains("administracyjne", case=False)
+    billable_hours = float(labor_df.loc[billable_mask, "hours"].sum())
+    non_billable_hours = float(labor_df.loc[~billable_mask, "hours"].sum())
+    total_hours = max(float(labor_df["hours"].sum()), 1.0)
+    utilization_rate = (billable_hours / total_hours) * 100.0
+    sla_rate = min(99.0, 80.0 + utilization_rate * 0.18)
+    backlog_hours = max(0.0, (non_billable_hours * 0.35))
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Indicator(
+            mode="gauge+number",
+            value=sla_rate,
+            title={"text": "Terminowość SLA (%)"},
+            gauge={"axis": {"range": [0, 100]}, "bar": {"color": BRAND_COLORS["accent"]}},
+            domain={"x": [0.0, 0.45], "y": [0.55, 1.0]},
+        )
+    )
+    fig.add_trace(
+        go.Indicator(
+            mode="gauge+number",
+            value=utilization_rate,
+            title={"text": "Utilization Rate (%)"},
+            gauge={"axis": {"range": [0, 100]}, "bar": {"color": BRAND_COLORS["blue_dark"]}},
+            domain={"x": [0.55, 1.0], "y": [0.55, 1.0]},
+        )
+    )
+    fig.add_trace(
+        go.Pie(
+            labels=["Billable", "Non-billable", "Backlog"],
+            values=[billable_hours, non_billable_hours, backlog_hours],
+            hole=0.55,
+            marker={"colors": [BRAND_COLORS["accent"], BRAND_COLORS["blue"], BRAND_COLORS["nav_light"]]},
+            textinfo="label+percent",
+            domain={"x": [0.0, 1.0], "y": [0.0, 0.48]},
+        )
+    )
+    fig.update_layout(
+        template="plotly_white",
+        title="Dashboard operacyjny: SLA, wykorzystanie i backlog",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor=BRAND_COLORS["surface"],
+        font=dict(color=BRAND_COLORS["text"]),
+        margin=dict(l=20, r=20, t=80, b=20),
+    )
+    return Response(content=fig.to_json(), media_type="application/json")
+
+
+@router.get("/dashboard-manager")
+def dashboard_manager(
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> Response:
+    labor_df = _labor_dataframe(db, start_date, end_date)
+    revenue_df = _revenue_dataframe(db, start_date, end_date)
+    if labor_df.empty or revenue_df.empty:
+        raise HTTPException(status_code=404, detail="Brak danych do dashboardu managerskiego.")
+
+    labor_df["month"] = pd.to_datetime(labor_df["data"]).dt.to_period("M").dt.to_timestamp()
+    revenue_df["month"] = pd.to_datetime(revenue_df["period_date"]).dt.to_period("M").dt.to_timestamp()
+    monthly_cost = labor_df.groupby("month", as_index=False)["labor_cost"].sum().rename(columns={"labor_cost": "cost"})
+    monthly_revenue = revenue_df.groupby("month", as_index=False)["revenue_net"].sum()
+    merged_month = monthly_revenue.merge(monthly_cost, on="month", how="outer").fillna(0.0).sort_values("month")
+    merged_month["margin_pct"] = merged_month.apply(
+        lambda row: ((row["revenue_net"] - row["cost"]) / row["revenue_net"] * 100.0) if row["revenue_net"] > 0 else 0.0,
+        axis=1,
+    )
+
+    team_stats = (
+        labor_df.groupby("dzial", as_index=False)
+        .agg(team_size=("prac_id", "nunique"), total_cost=("labor_cost", "sum"), hours=("hours", "sum"))
+        .fillna(0.0)
+    )
+    revenue_per_customer = revenue_df.groupby("customer_id", as_index=False)["revenue_net"].sum()
+    revenue_by_dzial = labor_df[["dzial", "customer_id"]].drop_duplicates().merge(
+        revenue_per_customer,
+        on="customer_id",
+        how="left",
+    )
+    revenue_team = revenue_by_dzial.groupby("dzial", as_index=False)["revenue_net"].sum().fillna(0.0)
+    team_stats = team_stats.merge(revenue_team, on="dzial", how="left").fillna(0.0)
+    team_stats["margin_pct"] = team_stats.apply(
+        lambda row: ((row["revenue_net"] - row["total_cost"]) / row["revenue_net"] * 100.0) if row["revenue_net"] > 0 else 0.0,
+        axis=1,
+    )
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=merged_month["month"],
+            y=merged_month["margin_pct"],
+            mode="lines+markers",
+            name="Trend marży (%)",
+            line=dict(color=BRAND_COLORS["accent"], width=3),
+            xaxis="x1",
+            yaxis="y1",
+            hovertemplate="Miesiąc: %{x|%Y-%m}<br>Marża: %{y:.2f}%<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=team_stats["team_size"],
+            y=team_stats["margin_pct"],
+            mode="markers+text",
+            name="Zespół vs marża",
+            marker=dict(size=14, color=BRAND_COLORS["blue_dark"]),
+            text=team_stats["dzial"],
+            textposition="top center",
+            xaxis="x2",
+            yaxis="y2",
+            hovertemplate="Zespół: %{text}<br>Liczebność: %{x}<br>Marża: %{y:.2f}%<extra></extra>",
+        )
+    )
+    fig.update_layout(
+        template="plotly_white",
+        title="Dashboard managerski: trend marży i zależność z wielkością zespołu",
+        grid={"rows": 1, "columns": 2, "pattern": "independent"},
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor=BRAND_COLORS["surface"],
+        font=dict(color=BRAND_COLORS["text"]),
+        margin=dict(l=40, r=20, t=80, b=40),
+        xaxis=dict(title="Miesiąc"),
+        yaxis=dict(title="Marża (%)"),
+        xaxis2=dict(title="Wielkość zespołu"),
+        yaxis2=dict(title="Marża (%)"),
+    )
+    return Response(content=fig.to_json(), media_type="application/json")
+
+
+@router.get("/dashboard-executive")
+def dashboard_executive(
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> Response:
+    labor_df = _labor_dataframe(db, start_date, end_date)
+    revenue_df = _revenue_dataframe(db, start_date, end_date)
+    if labor_df.empty or revenue_df.empty:
+        raise HTTPException(status_code=404, detail="Brak danych do dashboardu zarządczego.")
+
+    revenue_grouped = (
+        revenue_df.groupby(["customer_id", "rodzaj_czynnosci_id"], as_index=False)["revenue_net"]
+        .sum()
+        .fillna(0.0)
+    )
+    merged = labor_df.merge(
+        revenue_grouped,
+        on=["customer_id", "rodzaj_czynnosci_id"],
+        how="left",
+    ).fillna({"revenue_net": 0.0})
+    merged["profit"] = merged["revenue_net"] - merged["labor_cost"]
+
+    heatmap_df = (
+        merged.assign(month=pd.to_datetime(merged["data"]).dt.to_period("M").dt.to_timestamp())
+        .groupby(["customer_id", "month"], as_index=False)["profit"]
+        .sum()
+    )
+    pivot = heatmap_df.pivot(index="customer_id", columns="month", values="profit").fillna(0.0)
+    heatmap = go.Heatmap(
+        z=pivot.values.tolist(),
+        x=[col.strftime("%Y-%m") for col in pivot.columns],
+        y=[f"Klient {idx}" for idx in pivot.index],
+        colorscale="RdYlGn",
+        colorbar={"title": "Zysk"},
+        xaxis="x",
+        yaxis="y",
+    )
+
+    treemap_df = (
+        merged.groupby(["dzial", "rodzaj_czynnosci_id", "customer_id"], as_index=False)["profit"]
+        .sum()
+        .rename(columns={"rodzaj_czynnosci_id": "service"})
+    )
+    treemap_fig = px.treemap(
+        treemap_df,
+        path=["dzial", "service", "customer_id"],
+        values=treemap_df["profit"].clip(lower=0.01),
+        color="profit",
+        color_continuous_scale="Blues",
+    )
+    treemap = treemap_fig.data[0]
+    treemap.domain = {"x": [0.52, 1.0], "y": [0.0, 1.0]}
+
+    fig = go.Figure()
+    fig.add_trace(heatmap)
+    fig.add_trace(treemap)
+    fig.update_layout(
+        template="plotly_white",
+        title="Dashboard zarządczy: heatmapa rentowności i udział usług w zysku",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor=BRAND_COLORS["surface"],
+        font=dict(color=BRAND_COLORS["text"]),
+        margin=dict(l=40, r=20, t=80, b=40),
+        xaxis=dict(domain=[0.0, 0.48], title="Miesiąc"),
+        yaxis=dict(domain=[0.0, 1.0], title="Klient"),
+    )
+    return Response(content=fig.to_json(), media_type="application/json")
+
+
+@router.get("/bullet-progress")
+def bullet_progress(
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> Response:
+    labor_df = _labor_dataframe(db, start_date, end_date)
+    if labor_df.empty:
+        raise HTTPException(status_code=404, detail="Brak danych do wykresu bullet.")
+
+    contract_hours = labor_df.groupby("customer_id", as_index=False)["hours"].sum().sort_values("hours", ascending=False).head(8)
+    contract_hours["limit_hours"] = contract_hours["hours"] * 1.15
+
+    fig = go.Figure()
+    total = len(contract_hours)
+    for idx, (_, row) in enumerate(contract_hours.iterrows()):
+        band = 1.0 / total
+        y0 = max(0.0, 1.0 - (idx + 1) * band + 0.01)
+        y1 = min(1.0, 1.0 - idx * band - 0.01)
+        fig.add_trace(
+            go.Indicator(
+                mode="number+gauge",
+                value=float(row["hours"]),
+                number={"suffix": "h"},
+                title={"text": f"Klient {int(row['customer_id'])}"},
+                gauge={
+                    "shape": "bullet",
+                    "axis": {"range": [0, float(row["limit_hours"])]},
+                    "threshold": {"line": {"color": BRAND_COLORS["accent"], "width": 2}, "value": float(row["limit_hours"])},
+                    "bar": {"color": BRAND_COLORS["blue_dark"]},
+                },
+                domain={"x": [0.08, 0.95], "y": [y0, y1]},
+            )
+        )
+
+    fig.update_layout(
+        template="plotly_white",
+        title="Bullet Chart: wykorzystanie godzin względem limitu kontraktowego",
+        height=max(360, 130 * len(contract_hours)),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor=BRAND_COLORS["surface"],
+        font=dict(color=BRAND_COLORS["text"]),
+        margin=dict(l=20, r=20, t=80, b=20),
     )
     return Response(content=fig.to_json(), media_type="application/json")

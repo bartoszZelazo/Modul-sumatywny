@@ -3,86 +3,59 @@ const { createApp } = Vue;
 createApp({
   data() {
     return {
-      apiBaseUrl: 'http://localhost:8001/api/v1',
-      chartsApiBaseUrl: 'http://localhost:8001/api/charts',
-      searchTerm: '',
-      selectedCustomerId: '',
-      crmState: 'Warstwa nakładki gotowa do podpięcia CRM',
+      apiBaseUrl: "http://localhost:8001/api/v1",
+      chartsApiBaseUrl: "http://localhost:8001/api/charts",
       loading: false,
       chartsLoading: false,
-      error: '',
-      chartsError: '',
-      kpis: [
-        { title: 'Koszt całkowity', value: '-', trend: 'LIVE', note: 'Dane z bazy operacyjnej' },
-        { title: 'Przychód netto', value: '-', trend: 'LIVE', note: 'Dane CRM po rabatach' },
-        { title: 'Marża łączna', value: '-', trend: 'LIVE', note: 'Przychód netto minus koszt' },
-        { title: 'Liczba alertów', value: '-', trend: 'LIVE', note: 'Reguły rentowności' }
-      ],
+      calculatorLoading: false,
+      projectionLoading: false,
+      error: "",
+      chartsError: "",
       clients: [],
       services: [],
-      processes: [],
       alerts: [],
-      revenueSeries: [],
-      marginSeries: [],
-      slaSeries: [],
-      slaLabels: [],
-      slaFullLabels: [],
-      clientMix: [],
+      catalog: [],
+      selectedCustomerId: "",
+      selectedServiceId: "",
+      estimateForm: { hours: 8, units: 1, people: 1, fixed_amount: 0 },
+      projectionForm: {
+        monthly_hours: 160,
+        monthly_units: 1,
+        people: 1,
+        years: 5,
+        annual_cost_growth_pct: 6,
+        annual_price_growth_pct: 3,
+        target_margin_pct: 20,
+      },
+      estimateResult: null,
+      projectionResult: null,
+      kpis: [
+        { title: "Koszt całkowity", value: "-" },
+        { title: "Przychód netto", value: "-" },
+        { title: "Marża łączna", value: "-" },
+        { title: "Alerty", value: "-" },
+      ],
     };
   },
   computed: {
-    filteredClients() {
-      const term = this.searchTerm.trim().toLowerCase();
-      if (!term) return this.clients.slice(0, 10);
-      return this.clients.filter((item) => item.label.toLowerCase().includes(term)).slice(0, 10);
-    },
-    filteredServices() {
-      const term = this.searchTerm.trim().toLowerCase();
-      if (!term) return this.services.slice(0, 10);
-      return this.services.filter((item) => item.label.toLowerCase().includes(term)).slice(0, 10);
-    },
-    filteredProcesses() {
-      const term = this.searchTerm.trim().toLowerCase();
-      if (!term) return this.processes.slice(0, 10);
-      return this.processes.filter((item) => item.label.toLowerCase().includes(term)).slice(0, 10);
-    },
     customerFilterOptions() {
-      return this.clients.slice(0, 300).map((item) => ({
-        value: String(item.key),
-        label: item.label,
+      return this.clients.slice(0, 200).map((item) => ({ value: String(item.key), label: item.label }));
+    },
+    tableRows() {
+      return [...this.clients]
+        .sort((a, b) => this.toNumber(b.revenue_net) - this.toNumber(a.revenue_net))
+        .slice(0, 8);
+    },
+    topServiceBars() {
+      const rows = [...this.services]
+        .sort((a, b) => this.toNumber(b.total_cost) - this.toNumber(a.total_cost))
+        .slice(0, 6);
+      const max = Math.max(...rows.map((row) => this.toNumber(row.total_cost)), 1);
+      return rows.map((row) => ({
+        label: row.label,
+        value: this.toNumber(row.total_cost),
+        pct: (this.toNumber(row.total_cost) / max) * 100,
       }));
-    },
-    dashboardInsights() {
-      const topClientByRevenue = [...this.clients].sort((l, r) => this.toNumber(r.revenue_net) - this.toNumber(l.revenue_net))[0];
-      const topClientByCost = [...this.clients].sort((l, r) => this.toNumber(r.total_cost) - this.toNumber(l.total_cost))[0];
-      const topServiceByMargin = [...this.services].sort((l, r) => this.toNumber(r.margin_pct) - this.toNumber(l.margin_pct))[0];
-      const avgServiceMargin = this.services.length ? this.services.reduce((sum, item) => sum + this.toNumber(item.margin_pct), 0) / this.services.length : 0;
-      return [
-        { label: 'Najwyższy przychód klienta', value: topClientByRevenue ? topClientByRevenue.label : 'Brak danych', note: topClientByRevenue ? this.formatCurrency(topClientByRevenue.revenue_net) : '-' },
-        { label: 'Najwyższy koszt klienta', value: topClientByCost ? topClientByCost.label : 'Brak danych', note: topClientByCost ? this.formatCurrency(topClientByCost.total_cost) : '-' },
-        { label: 'Najbardziej rentowna usługa', value: topServiceByMargin ? topServiceByMargin.label : 'Brak danych', note: topServiceByMargin ? this.formatPercent(topServiceByMargin.margin_pct) : '-' },
-        { label: 'Średnia marża usług', value: this.formatPercent(avgServiceMargin), note: `Na podstawie ${this.services.length} usług` },
-      ];
-    },
-    revenueMiniInsight() {
-      const topClient = [...this.clients].sort((l, r) => this.toNumber(r.revenue_net) - this.toNumber(l.revenue_net))[0];
-      if (!topClient) return { label: 'Brak danych', value: '-' };
-      return { label: `Lider: ${topClient.label}`, value: this.formatCurrency(topClient.revenue_net) };
-    },
-    marginMiniInsight() {
-      const topService = [...this.services].sort((l, r) => this.toNumber(r.margin_pct) - this.toNumber(l.margin_pct))[0];
-      if (!topService) return { label: 'Brak danych', value: '-' };
-      return { label: `Najlepsza usługa: ${topService.label}`, value: this.formatPercent(topService.margin_pct) };
-    },
-    intensityMiniInsight() {
-      const topClient = [...this.clients].sort((l, r) => this.toNumber(r.total_hours) - this.toNumber(l.total_hours))[0];
-      if (!topClient) return { label: 'Brak danych', value: '-' };
-      return { label: `Najwyższe obciążenie: ${topClient.label}`, value: this.formatHours(topClient.total_hours) };
-    },
-    shareMiniInsight() {
-      const topShare = [...this.clientMix].sort((l, r) => this.toNumber(r.value) - this.toNumber(l.value))[0];
-      if (!topShare) return { label: 'Brak danych', value: '-' };
-      return { label: `Największy udział kosztów: ${topShare.label}`, value: this.formatPercent(topShare.value) };
     },
   },
   methods: {
@@ -91,289 +64,347 @@ createApp({
       return Number.isFinite(parsed) ? parsed : 0;
     },
     formatCurrency(value) {
-      return new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN', maximumFractionDigits: 0 }).format(this.toNumber(value));
-    },
-    formatHours(value) {
-      return `${this.toNumber(value).toFixed(1)} h`;
-    },
-    formatHourly(value) {
-      return `${this.toNumber(value).toFixed(2)} PLN/h`;
+      return new Intl.NumberFormat("pl-PL", {
+        style: "currency",
+        currency: "PLN",
+        maximumFractionDigits: 0,
+      }).format(this.toNumber(value));
     },
     formatPercent(value, digits = 2) {
       return `${this.toNumber(value).toFixed(digits)}%`;
     },
-    compactClientLabel(label, maxLen = 8) {
-      const normalized = String(label || '').replace(/^Klient\s+/i, 'K');
-      if (normalized.length <= maxLen) return normalized;
-      return `${normalized.slice(0, Math.max(3, maxLen - 1))}\u2026`;
-    },
-    linePath(series, width = 280, height = 120) {
-      if (!series.length) return '';
-      const max = Math.max(...series), min = Math.min(...series), range = max - min || 1, step = width / Math.max(series.length - 1, 1);
-      return series.map((value, index) => {
-        const x = index * step, y = height - ((value - min) / range) * (height - 16) - 8;
-        return `${index === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
-      }).join(' ');
-    },
-    areaPath(series, width = 280, height = 120) {
-      if (!series.length) return '';
-      const max = Math.max(...series), min = Math.min(...series), range = max - min || 1, step = width / Math.max(series.length - 1, 1);
-      const points = series.map((value, index) => {
-        const x = index * step, y = height - ((value - min) / range) * (height - 16) - 8;
-        return { x, y };
-      });
-      const last = points[points.length - 1], first = points[0], line = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
-      return `${line} L ${last.x.toFixed(1)} ${height} L ${first.x.toFixed(1)} ${height} Z`;
-    },
-    barHeight(value, max = 100, height = 100) {
-      return Math.max(8, height - (value / max) * height);
-    },
-    async fetchJson(path) {
-      const response = await fetch(`${this.apiBaseUrl}${path}`);
-      if (!response.ok) throw new Error(`Błąd API: ${response.status}`);
-      return response.json();
-    },
-    async fetchChartJson(path, query = {}) {
-      const params = new URLSearchParams();
-      Object.entries(query).forEach(([k, v]) => { if (v !== null && v !== undefined && v !== '') params.set(k, String(v)); });
-      const url = `${this.chartsApiBaseUrl}${path}${params.toString() ? `?${params.toString()}` : ''}`;
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`Błąd wykresu: ${response.status}`);
+    async fetchJson(url, options = {}) {
+      const response = await fetch(url, options);
+      if (!response.ok) throw new Error(`Błąd API ${response.status} dla ${url}`);
       return response.json();
     },
     async renderPlot(containerId, figure) {
-      if (!window.Plotly) throw new Error('Brak biblioteki Plotly na froncie.');
-      const chartContainer = document.getElementById(containerId);
-      if (!chartContainer) return;
-      await window.Plotly.react(chartContainer, figure.data || [], figure.layout || {}, { responsive: true, displaylogo: false, displayModeBar: true });
+      const el = document.getElementById(containerId);
+      if (!el || !window.Plotly) return;
+      await window.Plotly.react(el, figure.data || [], figure.layout || {}, {
+        responsive: true,
+        displaylogo: false,
+      });
     },
     updateKpis() {
-      const totalCost = this.clients.reduce((sum, item) => sum + this.toNumber(item.total_cost), 0);
-      const totalRevenue = this.clients.reduce((sum, item) => sum + this.toNumber(item.revenue_net), 0);
-      const totalMargin = totalRevenue - totalCost;
-      const totalMarginPct = totalRevenue > 0 ? (totalMargin / totalRevenue) * 100 : 0;
+      const selectedId = String(this.selectedCustomerId || "").trim();
+      const scopedClients = selectedId
+        ? this.clients.filter((item) => String(item.key) === selectedId)
+        : this.clients;
+      const scopedAlerts = selectedId
+        ? this.alerts.filter((item) => String(item.ref) === selectedId)
+        : this.alerts;
+
+      const totalCost = scopedClients.reduce((sum, item) => sum + this.toNumber(item.total_cost), 0);
+      const totalRevenue = scopedClients.reduce((sum, item) => sum + this.toNumber(item.revenue_net), 0);
+      const margin = totalRevenue - totalCost;
+      const marginPct = totalRevenue > 0 ? (margin / totalRevenue) * 100 : 0;
       this.kpis = [
-        { title: 'Koszt całkowity', value: this.formatCurrency(totalCost), trend: 'LIVE', note: '' },
-        { title: 'Przychód netto', value: this.formatCurrency(totalRevenue), trend: 'LIVE', note: '' },
-        { title: 'Marża łączna', value: `${this.formatCurrency(totalMargin)} (${this.formatPercent(totalMarginPct)})`, trend: 'LIVE', note: '' },
-        { title: 'Liczba alertów', value: String(this.alerts.length), trend: 'LIVE', note: '' },
+        { title: "Koszt całkowity", value: this.formatCurrency(totalCost) },
+        { title: "Przychód netto", value: this.formatCurrency(totalRevenue) },
+        { title: "Marża łączna", value: `${this.formatCurrency(margin)} (${this.formatPercent(marginPct)})` },
+        { title: "Alerty", value: String(scopedAlerts.length) },
       ];
     },
-    updateCharts() {
-      const topClients = [...this.clients].sort((l, r) => this.toNumber(r.revenue_net) - this.toNumber(l.revenue_net)).slice(0, 12);
-      const topServices = [...this.services].sort((l, r) => this.toNumber(r.margin_pct) - this.toNumber(l.margin_pct)).slice(0, 12);
-      this.revenueSeries = topClients.map(i => this.toNumber(i.revenue_net));
-      this.marginSeries = topServices.map(i => this.toNumber(i.margin_pct));
-      const intensitySource = [...this.clients].sort((l, r) => this.toNumber(r.total_hours) - this.toNumber(l.total_hours)).slice(0, 10);
-      const maxHours = Math.max(...intensitySource.map(i => this.toNumber(i.total_hours)), 1);
-      this.slaSeries = intensitySource.map(i => Math.max(0, (this.toNumber(i.total_hours) / maxHours) * 100));
-      this.slaLabels = intensitySource.map(i => this.compactClientLabel(i.label, 8));
-      this.slaFullLabels = intensitySource.map(i => i.label);
-      const mixBase = this.clients.slice(0, 4);
-      const totalMixCost = mixBase.reduce((s, i) => s + this.toNumber(i.total_cost), 0) || 1;
-      const colors = ['#ff6a1a', '#6fa8dc', '#22004b', '#8a63d2'];
-      this.clientMix = mixBase.map((i, idx) => ({ label: i.label, value: Math.max(1, (this.toNumber(i.total_cost) / totalMixCost) * 100), color: colors[idx % colors.length] }));
+    async onCustomerChange() {
+      this.updateKpis();
+      await this.loadCharts();
     },
     async loadProfitability() {
-      this.loading = true; this.error = '';
+      this.loading = true;
+      this.error = "";
       try {
-        const [cl, sv, pr, al] = await Promise.all([this.fetchJson('/profitability/clients?limit=100'), this.fetchJson('/profitability/services?limit=100'), this.fetchJson('/profitability/processes?limit=100'), this.fetchJson('/profitability/alerts')]);
-        this.clients = cl.items || []; this.services = sv.items || []; this.processes = pr.items || []; this.alerts = al.alerts || [];
-        this.updateKpis(); this.updateCharts();
-      } catch (err) { this.error = err?.message || 'Nie udało się pobrać danych z API.'; } finally { this.loading = false; }
-    },
-    async loadInteractiveCharts() {
-      this.chartsLoading = true; this.chartsError = '';
-      try {
-        const cId = Number.parseInt(this.selectedCustomerId, 10) || undefined;
-        const [wf, sb, inf] = await Promise.all([
-          this.fetchChartJson('/waterfall-profitability', { customer_id: cId }),
-          this.fetchChartJson('/sunburst-utilization'),
-          this.fetchChartJson('/inflation-simulation', { inflation_rate: 0.005, months: 12 })
+        const [cl, sv, al] = await Promise.all([
+          this.fetchJson(`${this.apiBaseUrl}/profitability/clients?limit=120`),
+          this.fetchJson(`${this.apiBaseUrl}/profitability/services?limit=120`),
+          this.fetchJson(`${this.apiBaseUrl}/profitability/alerts`),
         ]);
-
-        if (inf && inf.data && inf.layout) {
-          inf.data = inf.data.filter(trace => trace.name && trace.name.toLowerCase().includes('koszt'));
-
-          inf.data.forEach(trace => {
-            if (trace.y) {
-              trace.text = trace.y.map(v => this.formatCurrency(v));
-              trace.hovertemplate = '<b>%{fullData.name}</b><br>Miesiąc: %{x}<br>Kwota: %{text}<extra></extra>';
-            }
-          });
-
-          inf.layout.yaxis = {
-            ...inf.layout.yaxis,
-            type: 'linear',
-            autorange: false,
-            range: [20000, 23000],
-            tickvals: [20000, 20500, 21000, 21500, 22000, 22500, 23000],
-            ticktext: ['20k', '20.5k', '21k', '21.5k', '22k', '22.5k', '23k']
-          };
-          inf.layout.height = 500;
-          inf.layout.showlegend = true;
-        }
-
-        await this.$nextTick();
-        await Promise.all([this.renderPlot('chart-waterfall', wf), this.renderPlot('chart-sunburst', sb), this.renderPlot('chart-inflation', inf)]);
-      } catch (err) { this.chartsError = err?.message || 'Nie udało się załadować wykresów.'; } finally { this.chartsLoading = false; }
+        this.clients = cl.items || [];
+        this.services = sv.items || [];
+        this.alerts = al.alerts || [];
+        this.updateKpis();
+      } catch (err) {
+        this.error = err?.message || "Nie udało się pobrać danych.";
+      } finally {
+        this.loading = false;
+      }
     },
-    async refreshAllData() { await this.loadProfitability(); await this.loadInteractiveCharts(); }
+    async loadCatalog() {
+      const data = await this.fetchJson(`${this.apiBaseUrl}/calculator/catalog`);
+      this.catalog = data.services || [];
+      if (!this.selectedServiceId && this.catalog.length) {
+        this.selectedServiceId = this.catalog[0].id;
+      }
+    },
+    async estimateServiceCost() {
+      if (!this.selectedServiceId) return;
+      this.calculatorLoading = true;
+      try {
+        const payload = {
+          service_id: this.selectedServiceId,
+          hours: this.toNumber(this.estimateForm.hours),
+          units: this.toNumber(this.estimateForm.units),
+          people: this.toNumber(this.estimateForm.people),
+          fixed_amount: this.toNumber(this.estimateForm.fixed_amount),
+        };
+        this.estimateResult = await this.fetchJson(`${this.apiBaseUrl}/calculator/estimate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+      } catch (err) {
+        this.error = err?.message || "Nie udało się przeliczyć kosztu.";
+      } finally {
+        this.calculatorLoading = false;
+      }
+    },
+    async runProjection() {
+      if (!this.selectedServiceId) return;
+      this.projectionLoading = true;
+      try {
+        const payload = {
+          service_id: this.selectedServiceId,
+          monthly_hours: this.toNumber(this.projectionForm.monthly_hours),
+          monthly_units: this.toNumber(this.projectionForm.monthly_units),
+          people: this.toNumber(this.projectionForm.people),
+          years: Math.max(1, Math.min(10, Math.round(this.toNumber(this.projectionForm.years)))),
+          annual_cost_growth_pct: this.toNumber(this.projectionForm.annual_cost_growth_pct),
+          annual_price_growth_pct: this.toNumber(this.projectionForm.annual_price_growth_pct),
+          target_margin_pct: this.toNumber(this.projectionForm.target_margin_pct),
+        };
+        this.projectionResult = await this.fetchJson(`${this.apiBaseUrl}/calculator/projection`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        await this.$nextTick();
+        await this.renderProjectionChart();
+      } catch (err) {
+        this.error = err?.message || "Nie udało się policzyć predykcji.";
+      } finally {
+        this.projectionLoading = false;
+      }
+    },
+    async renderProjectionChart() {
+      if (!this.projectionResult?.rows?.length) return;
+      const rows = this.projectionResult.rows;
+      const years = rows.map((row) => `Rok ${row.year}`);
+      const figure = {
+        data: [
+          {
+            type: "scatter",
+            mode: "lines+markers",
+            name: "Koszt roczny",
+            x: years,
+            y: rows.map((row) => this.toNumber(row.annual_cost)),
+            line: { color: "#2f7dca", width: 3 },
+          },
+          {
+            type: "scatter",
+            mode: "lines+markers",
+            name: "Wymagany przychód (break-even + marża)",
+            x: years,
+            y: rows.map((row) => this.toNumber(row.required_revenue)),
+            line: { color: "#ff6a1a", width: 3 },
+          },
+          {
+            type: "scatter",
+            mode: "lines+markers",
+            name: "Scenariusz ceny klienta",
+            x: years,
+            y: rows.map((row) => this.toNumber(row.suggested_revenue)),
+            line: { color: "#6d4ce6", width: 3, dash: "dot" },
+          },
+        ],
+        layout: {
+          template: "plotly_white",
+          paper_bgcolor: "rgba(0,0,0,0)",
+          plot_bgcolor: "#f7f6fb",
+          legend: { orientation: "h", yanchor: "bottom", y: 1.12, xanchor: "left", x: 0 },
+          margin: { l: 40, r: 20, t: 20, b: 40 },
+          yaxis: { title: "PLN / rok" },
+        },
+      };
+      await this.renderPlot("chart-projection", figure);
+    },
+    async fetchChart(path, query = {}) {
+      const params = new URLSearchParams();
+      Object.entries(query).forEach(([k, v]) => {
+        if (v !== null && v !== undefined && v !== "") params.set(k, String(v));
+      });
+      return this.fetchJson(`${this.chartsApiBaseUrl}${path}${params.toString() ? `?${params.toString()}` : ""}`);
+    },
+    async loadCharts() {
+      this.chartsLoading = true;
+      this.chartsError = "";
+      try {
+        const customerId = Number.parseInt(this.selectedCustomerId, 10) || undefined;
+        const chartRequests = [
+          { id: "chart-stacked", request: this.fetchChart("/stacked-revenue-cost-top10") },
+          { id: "chart-waterfall", request: this.fetchChart("/waterfall-profitability", { customer_id: customerId }) },
+          { id: "chart-variance", request: this.fetchChart("/margin-variance") },
+          { id: "chart-inflation", request: this.fetchChart("/inflation-simulation", { inflation_rate: 0.005, months: 12 }) },
+        ];
+        const results = await Promise.allSettled(chartRequests.map((item) => item.request));
+        await this.$nextTick();
+        const failed = [];
+        const renderJobs = [];
+        results.forEach((result, idx) => {
+          if (result.status === "fulfilled") renderJobs.push(this.renderPlot(chartRequests[idx].id, result.value));
+          else failed.push(chartRequests[idx].id);
+        });
+        await Promise.all(renderJobs);
+        if (failed.length) this.chartsError = `Nie udało się załadować: ${failed.join(", ")}.`;
+      } catch (err) {
+        this.chartsError = err?.message || "Nie udało się załadować wykresów.";
+      } finally {
+        this.chartsLoading = false;
+      }
+    },
+    async refreshAllData() {
+      await this.loadProfitability();
+      await this.loadCatalog();
+      await this.loadCharts();
+      await this.runProjection();
+    },
   },
-  mounted() { this.refreshAllData(); },
+  async mounted() {
+    await this.refreshAllData();
+  },
   template: `
     <div>
       <header class="site-header">
         <div class="header-inner">
-          <div class="brand">
-            <span class="brand-mark"></span>
-            <span>Moduł Rentowności</span>
-          </div>
+          <div class="brand"><span class="brand-mark"></span><span>Moduł Rentowności</span></div>
           <nav class="nav">
-            <a href="#dashboard">Dashboard</a>
-            <a href="#interactive-charts">Wykresy</a>
-            <a href="#crm-overlay">CRM</a>
-            <a href="#powerbi-section">Power BI</a>
+            <a href="#dashboard-main">Dashboard</a>
+            <a href="#contract-prediction">Predykcja umowy</a>
           </nav>
         </div>
       </header>
 
-      <main>
-        <section class="hero" style="padding-bottom: 2rem;">
-          <div class="ornament" aria-hidden="true"><span v-for="n in 12" :key="n"></span></div>
-          <div style="width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 1.5rem;">
-            <div class="search-panel" style="width: 100%; max-width: 100%; margin: 0;">
-              <div class="crm-strip">
-                <span class="crm-chip">Nakładka CRM</span>
-                <span class="crm-state">{{ crmState }}</span>
+      <main class="section dashboard-main" id="dashboard-main">
+        <div class="dashboard-toolbar card">
+          <div class="dashboard-title">
+            <strong>Analiza nowej umowy klienta</strong>
+            <span>Cel: wyliczyć koszty i stawkę, która utrzyma rentowność w kolejnych latach.</span>
+          </div>
+          <div class="dashboard-controls">
+            <div class="select-wrap">
+              <select class="select compact" v-model="selectedCustomerId" @change="onCustomerChange">
+                <option value="">Wszyscy klienci</option>
+                <option v-for="opt in customerFilterOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+              </select>
+            </div>
+            <button class="cta compact" :disabled="loading || chartsLoading || projectionLoading" @click="refreshAllData">
+              {{ loading || chartsLoading || projectionLoading ? 'Odświeżanie...' : 'Odśwież dane' }}
+            </button>
+          </div>
+        </div>
+
+        <div class="kpi-strip">
+          <article class="card kpi-tile" v-for="kpi in kpis" :key="kpi.title"><span>{{ kpi.title }}</span><strong>{{ kpi.value }}</strong></article>
+        </div>
+
+        <p class="status-note" v-if="loading">Ładowanie danych...</p>
+        <p class="status-note error" v-if="error">{{ error }}</p>
+        <p class="status-note error" v-if="chartsError">{{ chartsError }}</p>
+
+        <article class="card panel chart-panel waterfall-full">
+          <h3>Waterfall rentowności</h3>
+          <div id="chart-waterfall" class="plotly-container compact-plot"></div>
+        </article>
+
+        <div class="overview-grid worker-focused">
+          <article class="card panel top-clients-card">
+            <h3>Klienci (TOP 8)</h3>
+            <table class="data-table compact-table">
+              <thead><tr><th>#</th><th>Klient</th><th>Przychód</th><th>Marża</th></tr></thead>
+              <tbody>
+                <tr v-for="(row, idx) in tableRows" :key="row.key">
+                  <td>{{ idx + 1 }}</td><td>{{ row.label }}</td><td>{{ formatCurrency(row.revenue_net) }}</td><td>{{ formatPercent(row.margin_pct, 1) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </article>
+          <article class="card panel">
+            <h3>Najbardziej kosztotwórcze usługi</h3>
+            <div class="fake-bars">
+              <div v-for="row in topServiceBars" :key="row.label" class="fake-bar-row">
+                <span>{{ row.label }}</span>
+                <div class="fake-bar"><i :style="{ width: row.pct + '%' }"></i></div>
+                <strong>{{ formatCurrency(row.value) }}</strong>
               </div>
-              <div class="search-grid" style="display: grid; grid-template-columns: 1fr auto auto; gap: 1rem; width: 100%;">
-                <input class="input" v-model="searchTerm" placeholder="Szukaj po nazwie klienta, usługi lub procesu" style="width: 100%;" />
-                <div class="select-wrap">
-                  <select class="select" v-model="selectedCustomerId" @change="loadInteractiveCharts">
-                    <option value="">Automatyczny wybór klienta</option>
-                    <option v-for="opt in customerFilterOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                  </select>
-                </div>
-                <button class="cta" :class="{ 'is-loading': loading || chartsLoading }" :disabled="loading || chartsLoading" @click="refreshAllData">
-                  {{ loading || chartsLoading ? 'Odświeżanie...' : 'Odśwież dane' }}
-                </button>
-              </div>
-              <p v-if="loading" class="status-note">Ładowanie danych...</p>
-              <p v-if="error" class="status-note error">{{ error }}</p>
+            </div>
+          </article>
+        </div>
+
+        <article class="card panel chart-panel role-chart-full" id="contract-prediction">
+          <h3>Predykcja kosztów i wymaganej ceny klienta (wieloletnio)</h3>
+          <div class="predictor-grid">
+            <div class="predictor-field">
+              <label class="input-label">Usługa</label>
+              <div class="select-wrap"><select class="select" v-model="selectedServiceId"><option v-for="s in catalog" :key="s.id" :value="s.id">{{ s.id }} | {{ s.dzial }} | {{ s.usluga }}</option></select></div>
+            </div>
+            <div class="predictor-field">
+              <label class="input-label">Godziny / m-c</label>
+              <input class="input" type="number" min="0" step="1" v-model.number="projectionForm.monthly_hours" placeholder="Godziny / m-c" />
+            </div>
+            <div class="predictor-field">
+              <label class="input-label">Jednostki / m-c</label>
+              <input class="input" type="number" min="0" step="1" v-model.number="projectionForm.monthly_units" placeholder="Jednostki / m-c" />
+            </div>
+            <div class="predictor-field">
+              <label class="input-label">Liczba osób</label>
+              <input class="input" type="number" min="1" step="1" v-model.number="projectionForm.people" placeholder="Liczba osób" />
+            </div>
+            <div class="predictor-field">
+              <label class="input-label">Lata predykcji</label>
+              <input class="input" type="number" min="1" max="10" step="1" v-model.number="projectionForm.years" placeholder="Lata" />
+            </div>
+            <div class="predictor-field">
+              <label class="input-label">Wzrost kosztu % r/r</label>
+              <input class="input" type="number" min="0" max="100" step="0.5" v-model.number="projectionForm.annual_cost_growth_pct" placeholder="Wzrost kosztu % r/r" />
+            </div>
+            <div class="predictor-field">
+              <label class="input-label">Wzrost ceny % r/r</label>
+              <input class="input" type="number" min="0" max="100" step="0.5" v-model.number="projectionForm.annual_price_growth_pct" placeholder="Wzrost ceny % r/r" />
+            </div>
+            <div class="predictor-field">
+              <label class="input-label">Docelowa marża %</label>
+              <input class="input" type="number" min="0" max="90" step="0.5" v-model.number="projectionForm.target_margin_pct" placeholder="Docelowa marża %" />
+            </div>
+            <div class="predictor-field predictor-action">
+              <label class="input-label">Akcja</label>
+              <button class="cta" :disabled="projectionLoading" @click="runProjection">{{ projectionLoading ? 'Liczenie...' : 'Policz predykcję' }}</button>
             </div>
           </div>
-        </section>
-
-        <section class="section" id="dashboard">
-          <div class="section-header">
-            <div>
-              <h2>Panel operacyjny</h2>
-              <p>Najważniejsze KPI, rentowność i wykresy w jednym widoku.</p>
-            </div>
+          <div id="chart-projection" class="plotly-container compact-plot"></div>
+          <p class="status-note" v-if="projectionResult">{{ projectionResult.assumptions }}</p>
+          <div class="projection-table-wrap" v-if="projectionResult && projectionResult.rows && projectionResult.rows.length">
+            <table class="data-table compact-table">
+              <thead><tr><th>Rok</th><th>Koszt roczny</th><th>Wymagany przychód</th><th>Minimalna opłata / m-c</th><th>Scenariusz ceny / m-c</th><th>Marża scenariusza</th></tr></thead>
+              <tbody>
+                <tr v-for="row in projectionResult.rows" :key="row.year">
+                  <td>{{ row.year }}</td>
+                  <td>{{ formatCurrency(row.annual_cost) }}</td>
+                  <td>{{ formatCurrency(row.required_revenue) }}</td>
+                  <td>{{ formatCurrency(row.required_monthly_fee) }}</td>
+                  <td>{{ formatCurrency(row.suggested_monthly_fee) }}</td>
+                  <td>{{ formatPercent(row.projected_margin_pct) }}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <div class="card-grid">
-            <article v-for="item in kpis" :key="item.title" class="card kpi-card">
-              <h3>{{ item.title }}</h3>
-              <div class="kpi-value">{{ item.value }}</div>
-              <div class="kpi-trend">{{ item.trend }} <span>{{ item.note }}</span></div>
-            </article>
+        </article>
 
-            <article class="card dashboard-card">
-              <h3>Rentowność</h3>
-              <div class="insight-grid">
-                <div v-for="insight in dashboardInsights" :key="insight.label" class="insight-item">
-                  <span>{{ insight.label }}</span>
-                  <strong>{{ insight.value }}</strong>
-                  <small>{{ insight.note }}</small>
-                </div>
-              </div>
-              <div class="mini-chart-grid">
-                <div class="mini-chart">
-                  <div class="chart-header"><strong>Przychód netto klientów</strong></div>
-                  <div class="mini-insight"><span>{{ revenueMiniInsight.label }}</span><strong>{{ revenueMiniInsight.value }}</strong></div>
-                  <svg viewBox="0 0 280 120" class="sparkline" preserveAspectRatio="none">
-                    <defs><linearGradient id="rf" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#ff6a1a" stop-opacity="0.4" /><stop offset="100%" stop-color="#ff6a1a" stop-opacity="0" /></linearGradient></defs>
-                    <path :d="areaPath(revenueSeries)" fill="url(#rf)"></path>
-                    <path :d="linePath(revenueSeries)" fill="none" stroke="#ff6a1a" stroke-width="3"></path>
-                  </svg>
-                </div>
-                <div class="mini-chart">
-                  <div class="chart-header"><strong>Marża % usług</strong></div>
-                  <div class="mini-insight"><span>{{ marginMiniInsight.label }}</span><strong>{{ marginMiniInsight.value }}</strong></div>
-                  <svg viewBox="0 0 280 120" class="sparkline" preserveAspectRatio="none">
-                    <defs><linearGradient id="mf" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#6fa8dc" stop-opacity="0.4" /><stop offset="100%" stop-color="#6fa8dc" stop-opacity="0" /></linearGradient></defs>
-                    <path :d="areaPath(marginSeries)" fill="url(#mf)"></path>
-                    <path :d="linePath(marginSeries)" fill="none" stroke="#6fa8dc" stroke-width="3"></path>
-                  </svg>
-                </div>
-                <div class="mini-chart">
-                  <div class="chart-header"><strong>Intensywność pracy</strong></div>
-                  <div class="vertical-bars">
-                    <div v-for="(v, idx) in slaSeries" :key="idx" class="v-bar-wrap">
-                      <div class="v-bar"><span :style="{ height: barHeight(v, 100, 100) + '%' }"></span></div>
-                      <div class="v-bar-label">{{ slaLabels[idx] }}</div>
-                    </div>
-                  </div>
-                </div>
-                <div class="mini-chart">
-                  <div class="chart-header"><strong>Udział kosztów</strong></div>
-                  <div class="stacked-bar"><span v-for="s in clientMix" :key="s.label" class="stacked-segment" :style="{ width: s.value + '%', background: s.color }"></span></div>
-                </div>
-              </div>
-            </article>
-          </div>
-        </section>
-
-        <section class="section" id="interactive-charts">
-          <div class="card-grid">
-            <article class="card plot-card"><h3>Waterfall: rentowność</h3><div id="chart-waterfall" class="plotly-container"></div></article>
-            <article class="card plot-card"><h3>Sunburst: czas</h3><div id="chart-sunburst" class="plotly-container"></div></article>
-            <article class="card plot-card"><h3>Trend Kosztów (20k-23k Linear)</h3><div id="chart-inflation" class="plotly-container"></div></article>
-          </div>
-        </section>
-
-        <section class="section" id="crm-overlay">
-          <div class="card-grid">
-            <article class="card data-card">
-              <h3>Rentowność per klient</h3>
-              <table class="data-table">
-                <thead><tr><th>Klient</th><th>Godziny</th><th>Koszt</th><th>Przychód netto</th><th>Marża %</th></tr></thead>
-                <tbody>
-                  <tr v-for="item in filteredClients" :key="item.key"><td>{{ item.label }}</td><td>{{ formatHours(item.total_hours) }}</td><td>{{ formatCurrency(item.total_cost) }}</td><td>{{ formatCurrency(item.revenue_net) }}</td><td>{{ formatPercent(item.margin_pct) }}</td></tr>
-                </tbody>
-              </table>
-            </article>
-            <article class="card data-card">
-              <h3>Rentowność per usługa</h3>
-              <table class="data-table">
-                <thead><tr><th>Usługa</th><th>Godziny</th><th>Średni koszt/h</th><th>Marża %</th></tr></thead>
-                <tbody>
-                  <tr v-for="item in filteredServices" :key="item.key"><td>{{ item.label }}</td><td>{{ formatHours(item.total_hours) }}</td><td>{{ formatHourly(item.avg_hourly_cost) }}</td><td>{{ formatPercent(item.margin_pct) }}</td></tr>
-                </tbody>
-              </table>
-            </article>
-            <article class="card data-card">
-              <h3>Rentowność per proces</h3>
-              <table class="data-table">
-                <thead><tr><th>Proces</th><th>Godziny</th><th>Koszt</th><th>Marża %</th></tr></thead>
-                <tbody>
-                  <tr v-for="item in filteredProcesses" :key="item.key"><td>{{ item.label }}</td><td>{{ formatHours(item.total_hours) }}</td><td>{{ formatCurrency(item.total_cost) }}</td><td>{{ formatPercent(item.margin_pct) }}</td></tr>
-                </tbody>
-              </table>
-            </article>
-            <article class="card data-card">
-              <h3>Alerty</h3>
-              <table class="data-table">
-                <thead><tr><th>Kod</th><th>Poziom</th><th>Opis</th></tr></thead>
-                <tbody>
-                  <tr v-for="(alert, index) in alerts" :key="alert.code + '-' + index"><td>{{ alert.code }}</td><td>{{ alert.severity }}</td><td>{{ alert.message }}</td></tr>
-                </tbody>
-              </table>
-            </article>
-          </div>
-        </section>
+        <div class="bottom-charts">
+          <article class="card panel chart-panel"><h3>Przychody vs koszty (TOP 10)</h3><div id="chart-stacked" class="plotly-container compact-plot"></div></article>
+          <article class="card panel chart-panel"><h3>Odchylenia marży</h3><div id="chart-variance" class="plotly-container compact-plot"></div></article>
+          <article class="card panel chart-panel inflation-full"><h3>Symulacja inflacyjna</h3><div id="chart-inflation" class="plotly-container compact-plot"></div></article>
+        </div>
       </main>
+
     </div>
-  `
-}).mount('#app');
+  `,
+}).mount("#app");
