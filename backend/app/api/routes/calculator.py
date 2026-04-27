@@ -262,7 +262,7 @@ def project_contract(payload: ProjectionRequest, db: Session = Depends(get_db)) 
         )
 
     assumptions = (
-        f"Model: {model}. Inflacja kosztu: {payload.annual_cost_growth_pct}% r/r. "
+        f"Inflacja kosztu: {payload.annual_cost_growth_pct}% r/r. "
         f"Indeksacja ceny: {payload.annual_price_growth_pct}% r/r. Docelowa marża: {payload.target_margin_pct}%."
     )
     return ProjectionResponse(

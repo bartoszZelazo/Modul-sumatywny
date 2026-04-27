@@ -311,13 +311,13 @@ createApp({
         <p class="status-note error" v-if="chartsError">{{ chartsError }}</p>
 
         <article class="card panel chart-panel waterfall-full">
-          <h3>Waterfall rentowności</h3>
+          <h3>Wykres kaskadowy rentowności</h3>
           <div id="chart-waterfall" class="plotly-container compact-plot"></div>
         </article>
 
         <div class="overview-grid worker-focused">
           <article class="card panel top-clients-card">
-            <h3>Klienci (TOP 8)</h3>
+            <h3>Najbardziej dochodowi klienci</h3>
             <table class="data-table compact-table">
               <thead><tr><th>#</th><th>Klient</th><th>Przychód</th><th>Marża</th></tr></thead>
               <tbody>
@@ -340,7 +340,7 @@ createApp({
         </div>
 
         <article class="card panel chart-panel role-chart-full" id="contract-prediction">
-          <h3>Predykcja kosztów i wymaganej ceny klienta (wieloletnio)</h3>
+          <h3>Predykcja kosztów i wymaganej ceny klienta</h3>
           <div class="predictor-grid">
             <div class="predictor-field">
               <label class="input-label">Usługa</label>
@@ -399,9 +399,9 @@ createApp({
         </article>
 
         <div class="bottom-charts">
-          <article class="card panel chart-panel"><h3>Przychody vs koszty (TOP 10)</h3><div id="chart-stacked" class="plotly-container compact-plot"></div></article>
+          <article class="card panel chart-panel"><h3>Przychody vs koszty</h3><div id="chart-stacked" class="plotly-container compact-plot"></div></article>
           <article class="card panel chart-panel"><h3>Odchylenia marży</h3><div id="chart-variance" class="plotly-container compact-plot"></div></article>
-          <article class="card panel chart-panel inflation-full"><h3>Symulacja inflacyjna</h3><div id="chart-inflation" class="plotly-container compact-plot"></div></article>
+          <article class="card panel chart-panel inflation-full"><h3>Symulacja w odniesieniu do inflacji</h3><div id="chart-inflation" class="plotly-container compact-plot"></div></article>
         </div>
       </main>
 

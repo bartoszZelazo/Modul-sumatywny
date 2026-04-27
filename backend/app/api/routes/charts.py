@@ -245,7 +245,7 @@ def inflation_simulation(
 
     fig.update_layout(
         template="plotly_white",
-        title=f"Symulacja inflacyjna: stała cena vs rosnący koszt ({inflation_rate * 100:.2f}% m/m)",
+        title=f"Stała cena vs rosnący koszt ({inflation_rate * 100:.2f}% m/m)",
         xaxis=dict(
             title="Miesiąc",
             rangeslider=dict(visible=True),
@@ -349,7 +349,7 @@ def margin_variance(
         go.Bar(
             x=x_labels,
             y=top["planned_margin_pct"],
-            name="Marża planowana (na bazie brutto)",
+            name="Marża planowana (brutto)",
             marker_color=BRAND_COLORS["nav_light"],
             hovertemplate="<b>%{x}</b><br>Plan: %{y:.2f}%<extra></extra>",
         )
