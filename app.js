@@ -352,6 +352,7 @@ createApp({
             <a href="#dashboard">Dashboard</a>
             <a href="#interactive-charts">Wykresy</a>
             <a href="#crm-overlay">CRM</a>
+            <a href="#powerbi-section">Power BI</a>
           </nav>
         </div>
       </header>
@@ -552,6 +553,22 @@ createApp({
             </article>
           </div>
         </section>
+
+        <!-- POWER BI EMBED DEMO (łatwy do revertowania) -->
+        <section class="section" id="powerbi-section">
+          <div class="section-header">
+            <div>
+              <h2>Raport Power BI</h2>
+              <p>Demo: Power BI Playground embed. Można zamiast tego użyć własnego workspace URL.</p>
+            </div>
+          </div>
+          <div class="card-grid">
+            <article class="card plot-card" id="powerbi-embed">
+              <iframe title="Sample Report Demo" width="100%" height="541" src="https://playground.powerbi.com/sampleReportEmbed" frameborder="0" allowFullScreen="true"></iframe>
+            </article>
+          </div>
+        </section>
+        <!-- KONIEC POWER BI DEMO -->
 
         <section class="section" id="crm-overlay">
           <div class="section-header">

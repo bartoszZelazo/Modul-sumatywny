@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Data Panel</title>
+  <style>
+    body { font-family: Inter, Arial, sans-serif; margin: 0; background: #f6f7fb; color: #111827; }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 24px; }
+    h1 { margin: 0 0 8px; font-size: 1.8rem; }
+    p { margin: 0 0 18px; color: #4b5563; }
+    .row { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+    button { background: #22004b; color: white; border: 0; border-radius: 8px; padding: 10px 14px; cursor: pointer; font-weight: 600; }
+    button.secondary { background: #334155; }
+    .status { font-size: 0.92rem; color: #1f2937; }
+    .status.error { color: #b42318; }
+    .card { background: white; border-radius: 14px; box-shadow: 0 6px 18px rgba(17, 24, 39, 0.08); padding: 16px; margin-top: 18px; }
+    .card h2 { margin: 0 0 12px; font-size: 1.1rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { border-bottom: 1px solid #e5e7eb; padding: 8px 6px; text-align: left; vertical-align: middle; }
+    th { color: #374151; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.03em; }
+    input { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; font: inherit; }
+    .tiny { width: 110px; }
+    .medium { width: 140px; }
+    .action { min-width: 90px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Admin Data Panel</h1>
+    <p>Edycja danych źródłowych bezpośrednio z przeglądarki.</p>
+    <div class="row">
+      <button id="reloadAll">Odśwież dane</button>
+      <span id="status" class="status"></span>
+    </div>
+
+    <section class="card">
+      <h2>Timesheety</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>row_ref</th>
+            <th>prac_id</th>
+            <th>customer_id</th>
+            <th>data</th>
+            <th>godziny</th>
+            <th>rodzaj</th>
+            <th>czynność</th>
+            <th class="action">Akcja</th>
+          </tr>
+        </thead>
+        <tbody id="timesheetBody"></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>CRM Contracts</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>id</th>
+            <th>customer_id</th>
+            <th>period_date</th>
+            <th>revenue_gross</th>
+            <th>discount_pct</th>
+            <th>rodzaj</th>
+            <th>czynność</th>
+            <th class="action">Akcja</th>
+          </tr>
+        </thead>
+        <tbody id="crmBody"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    const statusEl = document.getElementById('status');
+    const timesheetBody = document.getElementById('timesheetBody');
+    const crmBody = document.getElementById('crmBody');
+    const reloadAllBtn = document.getElementById('reloadAll');
+
+    function setStatus(message, isError = false) {
+      statusEl.textContent = message;
+      statusEl.className = `status${isError ? ' error' : ''}`;
+    }
+
+    async function fetchJson(url, options = {}) {
+      const response = await fetch(url, options);
+      if (!response.ok) {
+        const detail = await response.text();
+        throw new Error(`${response.status} ${detail}`);
+      }
+      return response.json();
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+    }
+
+    function renderTimesheets(rows) {
+      timesheetBody.innerHTML = rows.map((row) => `
+        <tr data-row-ref="${encodeURIComponent(row.row_ref)}">
+          <td>${escapeHtml(row.row_ref)}</td>
+          <td>${escapeHtml(row.prac_id)}</td>
+          <td><input class="tiny" name="customer_id" type="number" min="1" value="${escapeHtml(row.customer_id)}" /></td>
+          <td><input class="medium" name="data" type="date" value="${escapeHtml(row.data)}" /></td>
+          <td><input class="tiny" name="czas_zadania_h" type="number" min="0" step="0.01" value="${escapeHtml(row.czas_zadania_h)}" /></td>
+          <td>${escapeHtml(row.rodzaj_czynnosci_id || '-')}</td>
+          <td>${escapeHtml(row.czynnosc_id || '-')}</td>
+          <td><button class="secondary" onclick="saveTimesheet(this)">Zapisz</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function renderCrm(rows) {
+      crmBody.innerHTML = rows.map((row) => `
+        <tr data-contract-id="${row.id}">
+          <td>${escapeHtml(row.id)}</td>
+          <td><input class="tiny" name="customer_id" type="number" min="1" value="${escapeHtml(row.customer_id)}" /></td>
+          <td><input class="medium" name="period_date" type="date" value="${escapeHtml(row.period_date)}" /></td>
+          <td><input class="tiny" name="revenue_gross" type="number" min="0" step="0.01" value="${escapeHtml(row.revenue_gross)}" /></td>
+          <td><input class="tiny" name="discount_pct" type="number" min="0" max="100" step="0.01" value="${escapeHtml(row.discount_pct)}" /></td>
+          <td>${escapeHtml(row.rodzaj_czynnosci_id || '-')}</td>
+          <td>${escapeHtml(row.czynnosc_id || '-')}</td>
+          <td><button class="secondary" onclick="saveContract(this)">Zapisz</button></td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadAll() {
+      setStatus('Ładowanie...');
+      try {
+        const [timesheets, contracts] = await Promise.all([
+          fetchJson('/admin/timesheety?limit=80'),
+          fetchJson('/admin/crm-contracts?limit=80'),
+        ]);
+        renderTimesheets(timesheets);
+        renderCrm(contracts);
+        setStatus(`Załadowano: timesheety ${timesheets.length}, crm ${contracts.length}`);
+      } catch (err) {
+        setStatus(`Błąd: ${err.message}`, true);
+      }
+    }
+
+    async function saveTimesheet(button) {
+      const row = button.closest('tr');
+      const rowRef = decodeURIComponent(row.dataset.rowRef);
+      const payload = {
+        customer_id: Number(row.querySelector('[name="customer_id"]').value),
+        data: row.querySelector('[name="data"]').value,
+        czas_zadania_h: Number(row.querySelector('[name="czas_zadania_h"]').value),
+      };
+      try {
+        await fetchJson(`/admin/timesheety/${encodeURIComponent(rowRef)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        setStatus(`Zapisano timesheet ${rowRef}`);
+      } catch (err) {
+        setStatus(`Błąd zapisu timesheet: ${err.message}`, true);
+      }
+    }
+
+    async function saveContract(button) {
+      const row = button.closest('tr');
+      const contractId = row.dataset.contractId;
+      const payload = {
+        customer_id: Number(row.querySelector('[name="customer_id"]').value),
+        period_date: row.querySelector('[name="period_date"]').value,
+        revenue_gross: Number(row.querySelector('[name="revenue_gross"]').value),
+        discount_pct: Number(row.querySelector('[name="discount_pct"]').value),
+      };
+      try {
+        await fetchJson(`/admin/crm-contracts/${contractId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        setStatus(`Zapisano kontrakt ${contractId}`);
+      } catch (err) {
+        setStatus(`Błąd zapisu CRM: ${err.message}`, true);
+      }
+    }
+
+    reloadAllBtn.addEventListener('click', loadAll);
+    loadAll();
+    window.saveTimesheet = saveTimesheet;
+    window.saveContract = saveContract;
+  </script>
+</body>
+</html>
