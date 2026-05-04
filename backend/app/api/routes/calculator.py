@@ -24,24 +24,6 @@ class CatalogResponse(BaseModel):
     services: list[CatalogService]
 
 
-class CostEstimateRequest(BaseModel):
-    service_id: str
-    hours: Decimal = Field(default=Decimal("0"), ge=0)
-    units: Decimal = Field(default=Decimal("0"), ge=0)
-    people: Decimal = Field(default=Decimal("1"), ge=1)
-    fixed_amount: Decimal = Field(default=Decimal("0"), ge=0)
-
-
-class CostEstimateResponse(BaseModel):
-    service_id: str
-    billing_model: str
-    internal_hourly_rate: Decimal
-    estimated_cost: Decimal
-    suggested_price: Decimal
-    margin_pct: Decimal
-    details: str
-
-
 class ProjectionRequest(BaseModel):
     service_id: str
     monthly_hours: Decimal = Field(default=Decimal("160"), ge=0)
@@ -148,51 +130,6 @@ def get_catalog(db: Session = Depends(get_db)) -> CatalogResponse:
         )
 
     return CatalogResponse(services=services)
-
-
-@router.post("/estimate", response_model=CostEstimateResponse)
-def estimate_cost(payload: CostEstimateRequest, db: Session = Depends(get_db)) -> CostEstimateResponse:
-    row = db.execute(
-        text(
-            """
-            SELECT id, dzial, usluga
-            FROM cennik
-            WHERE id = :service_id
-            """
-        ),
-        {"service_id": payload.service_id},
-    ).mappings().first()
-
-    if not row:
-        raise HTTPException(status_code=404, detail="Nie znaleziono usługi w cenniku.")
-
-    model = _billing_model(row["usluga"])
-    hourly_rate = _department_rate(db, row["dzial"]).quantize(Decimal("0.01"))
-
-    if model == "fixed":
-        estimated_cost = payload.fixed_amount
-        details = "Model kwoty ustalonej."
-    elif model == "unit":
-        estimated_cost = payload.units * hourly_rate * Decimal("0.5")
-        details = "Model jednostkowy: liczba jednostek * stawka przeliczeniowa."
-    elif model == "subscription":
-        estimated_cost = payload.units * hourly_rate * Decimal("12")
-        details = "Model abonamentowy: jednostki * 12h wewnętrznych."
-    else:
-        estimated_cost = payload.hours * payload.people * hourly_rate
-        details = "Model godzinowy: godziny * liczba osób * stawka godzinowa."
-
-    margin_pct = Decimal("20.00")
-    suggested_price = estimated_cost * (Decimal("1.00") + margin_pct / Decimal("100.00"))
-    return CostEstimateResponse(
-        service_id=payload.service_id,
-        billing_model=model,
-        internal_hourly_rate=hourly_rate,
-        estimated_cost=estimated_cost.quantize(Decimal("0.01")),
-        suggested_price=suggested_price.quantize(Decimal("0.01")),
-        margin_pct=margin_pct,
-        details=details,
-    )
 
 
 @router.post("/projection", response_model=ProjectionResponse)

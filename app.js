@@ -7,7 +7,6 @@ createApp({
       chartsApiBaseUrl: "http://localhost:8001/api/charts",
       loading: false,
       chartsLoading: false,
-      calculatorLoading: false,
       projectionLoading: false,
       error: "",
       chartsError: "",
@@ -17,7 +16,6 @@ createApp({
       catalog: [],
       selectedCustomerId: "",
       selectedServiceId: "",
-      estimateForm: { hours: 8, units: 1, people: 1, fixed_amount: 0 },
       projectionForm: {
         monthly_hours: 160,
         monthly_units: 1,
@@ -27,7 +25,6 @@ createApp({
         annual_price_growth_pct: 3,
         target_margin_pct: 20,
       },
-      estimateResult: null,
       projectionResult: null,
       kpis: [
         { title: "Koszt całkowity", value: "-" },
@@ -134,28 +131,6 @@ createApp({
       this.catalog = data.services || [];
       if (!this.selectedServiceId && this.catalog.length) {
         this.selectedServiceId = this.catalog[0].id;
-      }
-    },
-    async estimateServiceCost() {
-      if (!this.selectedServiceId) return;
-      this.calculatorLoading = true;
-      try {
-        const payload = {
-          service_id: this.selectedServiceId,
-          hours: this.toNumber(this.estimateForm.hours),
-          units: this.toNumber(this.estimateForm.units),
-          people: this.toNumber(this.estimateForm.people),
-          fixed_amount: this.toNumber(this.estimateForm.fixed_amount),
-        };
-        this.estimateResult = await this.fetchJson(`${this.apiBaseUrl}/calculator/estimate`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-      } catch (err) {
-        this.error = err?.message || "Nie udało się przeliczyć kosztu.";
-      } finally {
-        this.calculatorLoading = false;
       }
     },
     async runProjection() {
