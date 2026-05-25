@@ -469,6 +469,9 @@ input {
     display: grid;
     gap: 14px;
     margin-top: 6px;
+    max-height: 260px;
+    overflow-y: auto;
+    padding-right: 6px;
 }
 
 .feature-item {
@@ -676,6 +679,9 @@ input {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px 12px;
     margin-top: 14px;
+    max-height: 140px;
+    overflow-y: auto;
+    padding-right: 6px;
 }
 
 .legend-item {
@@ -777,6 +783,9 @@ input {
     display: grid;
     gap: 14px;
     margin-top: 16px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding-right: 6px;
 }
 
 .risk-row {
@@ -808,6 +817,9 @@ input {
     flex-wrap: wrap;
     gap: 10px;
     margin-top: 16px;
+    max-height: 140px;
+    overflow-y: auto;
+    padding-right: 6px;
 }
 
 .pbi-mini span {
@@ -905,6 +917,9 @@ input {
     flex: 1;
     min-height: 36px;
     align-items: center;
+    max-height: 96px;
+    overflow-y: auto;
+    padding-right: 6px;
 }
 
 .client-tag {
@@ -1285,6 +1300,9 @@ input {
 .fake-bars {
     display: grid;
     gap: 10px;
+    max-height: 260px;
+    overflow-y: auto;
+    padding-right: 6px;
 }
 
 .fake-bar-row {
@@ -1313,6 +1331,63 @@ input {
     min-height: 280px;
     margin-top: 2px;
     width: 100%;
+}
+
+#mgr-chart-inflation.plotly-container.compact-plot {
+    min-height: 420px;
+}
+
+.toast {
+    position: fixed;
+    top: 18px;
+    right: 22px;
+    z-index: 60;
+    max-width: 360px;
+    padding: 14px 18px;
+    border-radius: 16px;
+    background: rgba(34, 0, 75, 0.82);
+    color: #ffffff;
+    box-shadow: 0 16px 36px rgba(17, 17, 17, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(10px);
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    pointer-events: none;
+}
+
+.toast.show {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+.toast-message {
+    display: block;
+    font-weight: 600;
+    font-size: 0.95rem;
+}
+
+.toast-warn {
+    background: rgba(255, 138, 76, 0.88);
+    color: #2a1305;
+    border-color: rgba(255, 255, 255, 0.35);
+}
+
+.toast-error {
+    background: rgba(180, 35, 24, 0.9);
+    color: #ffffff;
+}
+
+.toast-info {
+    background: rgba(34, 0, 75, 0.82);
+}
+
+@media (max-width: 640px) {
+    .toast {
+        right: 14px;
+        left: 14px;
+        max-width: none;
+    }
 }
 
 .waterfall-full {
@@ -1731,7 +1806,7 @@ input {
 }
 
 /* ═══════════════════════════════════════════════════════════
-   KPI TILES — KOLORY
+    KPI TILES - KOLORY
    ═══════════════════════════════════════════════════════════ */
 
 .kpi-tile .kpi-label {
@@ -1796,8 +1871,8 @@ input {
     color: var(--muted);
 }
 
-.exec-chart-full .plotly-container.exec-plot {
-    min-height: 560px;
+.exec-chart-panel .plotly-container.exec-plot {
+    min-height: 480px;
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -1904,7 +1979,7 @@ input {
 }
 
 /* ═══════════════════════════════════════════════════════════
-   SYMULACJA INFLACYJNA — KONTROLKI
+    SYMULACJA INFLACYJNA - KONTROLKI
    ═══════════════════════════════════════════════════════════ */
 
 .inflation-controls {
@@ -1961,7 +2036,8 @@ input {
 }
 
 .table-scroll {
-    overflow-x: auto;
+    max-height: 360px;
+    overflow: auto;
 }
 
 .data-table th.sortable {
@@ -2010,6 +2086,7 @@ input {
     color: var(--muted);
     font-size: 0.88rem;
     padding: 20px !important;
+    bottom: 0 !important;
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -2032,7 +2109,7 @@ input {
 }
 
 /* ═══════════════════════════════════════════════════════════
-   ZAKRES FILTRA — ETYKIETA PRZY LABELKU
+    ZAKRES FILTRA - ETYKIETA PRZY LABELKU
    ═══════════════════════════════════════════════════════════ */
 
 .filter-scope-tag {
@@ -2063,6 +2140,8 @@ input {
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
+    max-height: 96px;
+    overflow-y: auto;
 }
 
 .active-filters-label {
@@ -2127,6 +2206,18 @@ input {
     margin: 0 0 4px;
 }
 
+.operational-dashboard-grid .chart-header-row {
+    flex-wrap: nowrap;
+}
+
+.operational-dashboard-grid .chart-header-row > div:first-child {
+    min-width: 0;
+}
+
+.operational-dashboard-grid .chart-scope-pill {
+    margin-left: auto;
+}
+
 .chart-scope-pill {
     display: inline-flex;
     align-items: center;
@@ -2172,7 +2263,7 @@ input {
 }
 
 /* ═══════════════════════════════════════════════════════════
-   RESPONSYWNOŚĆ — NOWE KOMPONENTY
+    RESPONSYWNOŚĆ - NOWE KOMPONENTY
    ═══════════════════════════════════════════════════════════ */
 
 @media (max-width: 1080px) {

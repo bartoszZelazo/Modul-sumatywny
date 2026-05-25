@@ -12,6 +12,12 @@ createApp({
       error: "",
       chartsLoading: false,
       chartsError: "",
+      toast: {
+        message: "",
+        visible: false,
+        variant: "info",
+      },
+      toastTimer: null,
 
       // Stan pending (co jest w inputach, jeszcze niezastosowane)
       filters: {
@@ -44,7 +50,6 @@ createApp({
       catalog: [],
 
       managerSort: { col: "revenue_net", dir: "desc" },
-      managerSearch: "",
 
       projectionLoading: false,
       projectionResult: null,
@@ -74,7 +79,7 @@ createApp({
       return this.customerOptions.filter((o) => o.label.toLowerCase().includes(q));
     },
 
-    // Etykieta przycisku dropdownu (stan PENDING — co zaznaczono, ale nie zastosowano)
+    // Etykieta przycisku dropdownu (stan PENDING - co zaznaczono, ale nie zastosowano)
     pendingClientsLabel() {
       const ids = this.filters.customerIds;
       if (!ids.length) return "Wszyscy klienci";
@@ -85,7 +90,7 @@ createApp({
       return `${ids.length} klientów`;
     },
 
-    // Pilka zakresu przy wykresie (stan ZASTOSOWANY — co faktycznie widać na wykresie)
+    // Pilka zakresu przy wykresie (stan ZASTOSOWANY - co faktycznie widać na wykresie)
     appliedScopeLabel() {
       const ids = this.appliedFilters.customerIds;
       if (!ids.length) return { text: "Wszyscy klienci", type: "all" };
@@ -102,20 +107,20 @@ createApp({
       const ids = this.appliedFilters.customerIds;
       if (ids.length === 1) {
         const c = this.clients.find((c) => String(c.key) === ids[0]);
-        chips.push({ key: "customerIds", text: c?.label || `Klient ${ids[0]}`, icon: "👤" });
+        chips.push({ key: "customerIds", text: c?.label || `Klient ${ids[0]}` });
       } else if (ids.length > 1) {
-        chips.push({ key: "customerIds", text: `${ids.length} klientów`, icon: "👤" });
+        chips.push({ key: "customerIds", text: `${ids.length} klientów` });
       }
       if (this.appliedFilters.periodStart) {
-        chips.push({ key: "periodStart", text: `Od: ${this.appliedFilters.periodStart}`, icon: "📅" });
+        chips.push({ key: "periodStart", text: `Od: ${this.appliedFilters.periodStart}` });
       }
       if (this.appliedFilters.periodEnd) {
-        chips.push({ key: "periodEnd", text: `Do: ${this.appliedFilters.periodEnd}`, icon: "📅" });
+        chips.push({ key: "periodEnd", text: `Do: ${this.appliedFilters.periodEnd}` });
       }
       return chips;
     },
 
-    // Jedyne źródło prawdy dla filtrowania klientów — ZAWSZE czyta z appliedFilters
+    // Jedyne źródło prawdy dla filtrowania klientów - ZAWSZE czyta z appliedFilters
     filteredClients() {
       const ids = this.appliedFilters.customerIds;
       if (!ids.length) return this.clients;
@@ -167,10 +172,11 @@ createApp({
     },
 
     managerKpis() {
-      const totalRev = this.clients.reduce((s, c) => s + this.toNumber(c.revenue_net), 0);
-      const totalCost = this.clients.reduce((s, c) => s + this.toNumber(c.total_cost), 0);
+      const scope = this.filteredClients;
+      const totalRev = scope.reduce((s, c) => s + this.toNumber(c.revenue_net), 0);
+      const totalCost = scope.reduce((s, c) => s + this.toNumber(c.total_cost), 0);
       const avgMarginPct = totalRev > 0 ? ((totalRev - totalCost) / totalRev) * 100 : 0;
-      const atRisk = this.clients.filter((c) => this.toNumber(c.margin_pct) < 15).length;
+      const atRisk = scope.filter((c) => this.toNumber(c.margin_pct) < 15).length;
       return [
         {
           label: "Śr. marża portfela",
@@ -178,7 +184,7 @@ createApp({
           color: avgMarginPct >= 20 ? "green" : avgMarginPct >= 10 ? "yellow" : "red",
         },
         { label: "Łączny przychód netto", value: this.formatCurrency(totalRev), color: "orange" },
-        { label: "Klientów w portfelu", value: String(this.clients.length), color: "blue" },
+        { label: "Klientów w portfelu", value: String(scope.length), color: "blue" },
         {
           label: "Klientów zagrożonych",
           value: String(atRisk),
@@ -189,11 +195,7 @@ createApp({
     },
 
     managerTableRows() {
-      let rows = [...this.clients];
-      if (this.managerSearch) {
-        const q = this.managerSearch.toLowerCase();
-        rows = rows.filter((r) => String(r.label).toLowerCase().includes(q));
-      }
+      let rows = [...this.filteredClients];
       if (this.filters.contractStatus === "risk") {
         rows = rows.filter((r) => this.toNumber(r.margin_pct) < 15);
       } else if (this.filters.contractStatus === "good") {
@@ -212,11 +214,15 @@ createApp({
     },
 
     execKpis() {
-      const totalRev = this.clients.reduce((s, c) => s + this.toNumber(c.revenue_net), 0);
-      const totalCost = this.clients.reduce((s, c) => s + this.toNumber(c.total_cost), 0);
+      const scope = this.filteredClients;
+      const scopedAlerts = this.appliedFilters.customerIds.length
+        ? this.alerts.filter((a) => this.appliedFilters.customerIds.includes(String(a.ref)))
+        : this.alerts;
+      const totalRev = scope.reduce((s, c) => s + this.toNumber(c.revenue_net), 0);
+      const totalCost = scope.reduce((s, c) => s + this.toNumber(c.total_cost), 0);
       const margin = totalRev - totalCost;
       const marginPct = totalRev > 0 ? (margin / totalRev) * 100 : 0;
-      const active = this.clients.filter((c) => this.toNumber(c.revenue_net) > 0).length;
+      const active = scope.filter((c) => this.toNumber(c.revenue_net) > 0).length;
       return [
         { label: "Przychód portfela", value: this.formatCurrency(totalRev), color: "orange" },
         { label: "Koszty operacyjne", value: this.formatCurrency(totalCost), color: "blue" },
@@ -229,8 +235,8 @@ createApp({
         { label: "Klientów aktywnych", value: String(active), color: "blue" },
         {
           label: "Alerty otwarte",
-          value: String(this.alerts.length),
-          color: this.alerts.length > 5 ? "red" : "green",
+          value: String(scopedAlerts.length),
+          color: scopedAlerts.length > 5 ? "red" : "green",
         },
       ];
     },
@@ -283,14 +289,156 @@ createApp({
 
     async fetchJson(url, opts = {}) {
       const res = await fetch(url, opts);
-      if (!res.ok) throw new Error(`API ${res.status}: ${url}`);
+      if (!res.ok) {
+        if (res.status === 404) {
+          const err = new Error("Brak danych w wybranym okresie");
+          err.code = "NO_DATA";
+          throw err;
+        }
+        throw new Error(`API ${res.status}: ${url}`);
+      }
       return res.json();
+    },
+    showToast(message, variant = "info", duration = 3800) {
+      this.toast.message = message;
+      this.toast.variant = variant;
+      this.toast.visible = true;
+      clearTimeout(this.toastTimer);
+      this.toastTimer = setTimeout(() => {
+        this.toast.visible = false;
+      }, duration);
     },
     async renderPlot(id, figure) {
       await this.$nextTick();
       const el = document.getElementById(id);
       if (!el || !window.Plotly) return;
       Plotly.react(el, figure.data || [], figure.layout || {}, { responsive: true, displaylogo: false });
+    },
+    splitManagerDashboard(figure) {
+      const parsed = typeof figure === "string" ? JSON.parse(figure) : figure;
+      const rawLayout = parsed?.layout || {};
+      const baseX1 = rawLayout.xaxis;
+      const baseY1 = rawLayout.yaxis;
+      const baseX2 = rawLayout.xaxis2;
+      const baseY2 = rawLayout.yaxis2;
+      const baseMargin = { ...(rawLayout.margin || {}) };
+      const commonLayout = {
+        ...rawLayout,
+        showlegend: false,
+        margin: { ...baseMargin, t: 40 },
+      };
+      delete commonLayout.title;
+      delete commonLayout.grid;
+      delete commonLayout.xaxis2;
+      delete commonLayout.yaxis2;
+      const normalizeAxis = (axis, anchor) => {
+        if (!axis) return undefined;
+        const cleaned = { ...axis };
+        delete cleaned.domain;
+        cleaned.anchor = anchor;
+        return cleaned;
+      };
+
+      const trendTrace = parsed?.data?.[0] ? { ...parsed.data[0] } : null;
+      if (trendTrace) {
+        delete trendTrace.xaxis;
+        delete trendTrace.yaxis;
+      }
+
+      const teamTrace = parsed?.data?.[1] ? { ...parsed.data[1] } : null;
+      if (teamTrace) {
+        delete teamTrace.xaxis;
+        delete teamTrace.yaxis;
+      }
+
+      const trendLayout = {
+        ...commonLayout,
+        xaxis: normalizeAxis(baseX1, "y"),
+        yaxis: normalizeAxis(baseY1, "x"),
+      };
+      const teamLayout = {
+        ...commonLayout,
+        xaxis: normalizeAxis(baseX2 || baseX1, "y"),
+        yaxis: normalizeAxis(baseY2 || baseY1, "x"),
+      };
+      const getPaddedRange = (values, basePad = 1, ratio = 0.15) => {
+        const nums = (values || []).map((v) => Number(v)).filter((v) => Number.isFinite(v));
+        if (!nums.length) return null;
+        let min = Math.min(...nums);
+        let max = Math.max(...nums);
+        const span = Math.max(max - min, 0);
+        const pad = Math.max(basePad, span * ratio);
+        min -= pad;
+        max += pad;
+        return [min, max];
+      };
+      if (teamTrace) {
+        const xRange = getPaddedRange(teamTrace.x, 1, 0.2);
+        const yRange = getPaddedRange(teamTrace.y, 1, 0.2);
+        if (xRange && teamLayout.xaxis) {
+          teamLayout.xaxis = { ...teamLayout.xaxis, range: xRange, autorange: false, type: "linear" };
+        }
+        if (yRange && teamLayout.yaxis) {
+          teamLayout.yaxis = { ...teamLayout.yaxis, range: yRange, autorange: false, type: "linear" };
+        }
+      }
+
+      return {
+        trend: { data: trendTrace ? [trendTrace] : [], layout: trendLayout },
+        team: { data: teamTrace ? [teamTrace] : [], layout: teamLayout },
+      };
+    },
+    splitExecutiveDashboard(figure) {
+      const parsed = typeof figure === "string" ? JSON.parse(figure) : figure;
+      const rawLayout = parsed?.layout || {};
+      const baseMargin = { ...(rawLayout.margin || {}) };
+      const commonLayout = {
+        ...rawLayout,
+        showlegend: false,
+        margin: { ...baseMargin, t: 40 },
+      };
+      delete commonLayout.title;
+      delete commonLayout.grid;
+      delete commonLayout.xaxis2;
+      delete commonLayout.yaxis2;
+
+      const normalizeAxis = (axis, anchor) => {
+        if (!axis) return undefined;
+        const cleaned = { ...axis };
+        delete cleaned.domain;
+        cleaned.anchor = anchor;
+        return cleaned;
+      };
+
+      const heatmapTrace = parsed?.data?.find((trace) => trace?.type === "heatmap") || parsed?.data?.[0];
+      const treemapTrace = parsed?.data?.find((trace) => trace?.type === "treemap") || parsed?.data?.[1];
+
+      const heatmapCopy = heatmapTrace ? { ...heatmapTrace } : null;
+      if (heatmapCopy) {
+        delete heatmapCopy.xaxis;
+        delete heatmapCopy.yaxis;
+      }
+
+      const treemapCopy = treemapTrace ? { ...treemapTrace } : null;
+      if (treemapCopy) {
+        delete treemapCopy.xaxis;
+        delete treemapCopy.yaxis;
+        treemapCopy.domain = { x: [0, 1], y: [0, 1] };
+      }
+
+      const heatmapLayout = {
+        ...commonLayout,
+        xaxis: normalizeAxis(rawLayout.xaxis, "y"),
+        yaxis: normalizeAxis(rawLayout.yaxis, "x"),
+      };
+      const treemapLayout = { ...commonLayout };
+      delete treemapLayout.xaxis;
+      delete treemapLayout.yaxis;
+
+      return {
+        heatmap: { data: heatmapCopy ? [heatmapCopy] : [], layout: heatmapLayout },
+        treemap: { data: treemapCopy ? [treemapCopy] : [], layout: treemapLayout },
+      };
     },
     buildChartUrl(path, extra = {}) {
       const p = new URLSearchParams();
@@ -349,7 +497,12 @@ createApp({
         this.services = sv.items || [];
         this.alerts = al.alerts || [];
       } catch (e) {
-        this.error = e.message || "Błąd ładowania danych.";
+        if (e?.code === "NO_DATA") {
+          this.showToast(e.message, "warn");
+          this.error = "";
+        } else {
+          this.error = e.message || "Błąd ładowania danych.";
+        }
       } finally {
         this.loading = false;
       }
@@ -409,7 +562,13 @@ createApp({
         else if (view === "executive") await this._loadExecutiveCharts();
         this.chartsLoaded[view] = true;
       } catch (e) {
-        this.chartsError = e.message || "Błąd ładowania wykresów.";
+        if (e?.code === "NO_DATA") {
+          this.showToast(e.message, "warn");
+          this.chartsError = "";
+        } else {
+          this.chartsError = e.message || "Błąd ładowania wykresów.";
+          this.showToast(this.chartsError, "error");
+        }
       } finally {
         this.chartsLoading = false;
       }
@@ -438,10 +597,10 @@ createApp({
     },
 
     async _loadManagerCharts() {
+      const managerDashboardPromise = this.fetchChart("/dashboard-manager");
       await this._renderBatch([
         { id: "mgr-chart-stacked", req: this.fetchChart("/stacked-revenue-cost-top10") },
         { id: "mgr-chart-variance", req: this.fetchChart("/margin-variance") },
-        { id: "mgr-chart-dashboard", req: this.fetchChart("/dashboard-manager") },
         {
           id: "mgr-chart-inflation",
           req: this.fetchChart("/inflation-simulation", {
@@ -450,10 +609,17 @@ createApp({
           }),
         },
       ]);
+      const managerDashboard = await managerDashboardPromise;
+      const split = this.splitManagerDashboard(managerDashboard);
+      await this.renderPlot("mgr-chart-margin-trend", split.trend);
+      await this.renderPlot("mgr-chart-team-efficiency", split.team);
     },
 
     async _loadExecutiveCharts() {
-      await this._renderBatch([{ id: "exec-chart-dashboard", req: this.fetchChart("/dashboard-executive") }]);
+      const execDashboard = await this.fetchChart("/dashboard-executive");
+      const split = this.splitExecutiveDashboard(execDashboard);
+      await this.renderPlot("exec-chart-heatmap", split.heatmap);
+      await this.renderPlot("exec-chart-treemap", split.treemap);
       if (this.selectedServiceId) await this.runProjection();
     },
 
@@ -559,19 +725,19 @@ createApp({
           </div>
           <nav class="view-nav">
             <button :class="['view-tab', { active: currentView === 'operational' }]" @click="switchView('operational')">
-              <span class="tab-icon">⚙</span> Operacyjny
+             Operacyjny
             </button>
             <button :class="['view-tab', { active: currentView === 'manager' }]" @click="switchView('manager')">
-              <span class="tab-icon">📋</span> Managerski
+             Managerski
             </button>
             <button :class="['view-tab', { active: currentView === 'executive' }]" @click="switchView('executive')">
-              <span class="tab-icon">🏛</span> Zarządczy
+               Zarządczy
             </button>
           </nav>
         </div>
       </header>
 
-      <!-- PASEK FILTRÓW — okres i klient, widoczny na wszystkich widokach -->
+      <!-- PASEK FILTRÓW - okres i klient, widoczny na wszystkich widokach -->
       <div class="filter-bar">
         <div class="filter-bar-inner">
           <div class="filter-group">
@@ -634,7 +800,7 @@ createApp({
               @click="clearFilter(chip.key)"
               :title="'Kliknij, aby usunąć: ' + chip.text"
             >
-              {{ chip.icon }} {{ chip.text }} <span class="chip-remove">×</span>
+              {{ chip.text }} <span class="chip-remove">×</span>
             </button>
           </div>
         </div>
@@ -644,6 +810,15 @@ createApp({
       <div class="status-bar" v-if="error || chartsError">
         <p class="status-note error" v-if="error">{{ error }}</p>
         <p class="status-note error" v-if="chartsError">{{ chartsError }}</p>
+      </div>
+
+      <div
+        class="toast"
+        :class="[toast.visible ? 'show' : '', 'toast-' + toast.variant]"
+        role="status"
+        aria-live="polite"
+      >
+        <span class="toast-message">{{ toast.message }}</span>
       </div>
 
 
@@ -675,7 +850,7 @@ createApp({
           <div class="chart-header-row">
             <div>
               <h3>Kaskadowy rozkład rentowności</h3>
-              <p class="panel-desc">Przychód minus koszty robocizny per dział — wynik to marża brutto.</p>
+              <p class="panel-desc">Przychód minus koszty robocizny per dział - wynik to marża brutto.</p>
             </div>
             <div
               :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
@@ -794,7 +969,7 @@ createApp({
           <article class="card panel chart-panel">
             <div class="chart-header-row">
               <div>
-                <h3>Przychody vs koszty — top 10 klientów</h3>
+                <h3>Przychody vs koszty - top 10 klientów</h3>
                 <p class="panel-desc">Wizualne porównanie struktury przychodów i kosztów na klienta.</p>
               </div>
               <div
@@ -824,27 +999,44 @@ createApp({
         </div>
 
         <!-- Manager dashboard -->
-        <article class="card panel chart-panel">
-          <div class="chart-header-row">
-            <div>
-              <h3>Trend marży i efektywność zespołów</h3>
-              <p class="panel-desc">Lewa oś: miesięczny trend marży. Prawa oś: zależność wielkości zespołu od marży.</p>
+        <div class="two-col-charts">
+          <article class="card panel chart-panel">
+            <div class="chart-header-row">
+              <div>
+                <h3>Trend marży</h3>
+                <p class="panel-desc">Miesięczny trend marży w czasie.</p>
+              </div>
+              <div
+                :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
+              >
+                <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
+                {{ appliedScopeLabel.text }}
+              </div>
             </div>
-            <div
-              :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
-            >
-              <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
-              {{ appliedScopeLabel.text }}
+            <div id="mgr-chart-margin-trend" class="plotly-container compact-plot"></div>
+          </article>
+          <article class="card panel chart-panel">
+            <div class="chart-header-row">
+              <div>
+                <h3>Efektywność zespołów</h3>
+                <p class="panel-desc">Zależność wielkości zespołu od marży.</p>
+              </div>
+              <div
+                :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
+              >
+                <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
+                {{ appliedScopeLabel.text }}
+              </div>
             </div>
-          </div>
-          <div id="mgr-chart-dashboard" class="plotly-container compact-plot"></div>
-        </article>
+            <div id="mgr-chart-team-efficiency" class="plotly-container compact-plot"></div>
+          </article>
+        </div>
 
         <!-- Symulacja inflacyjna -->
         <article class="card panel chart-panel">
           <div class="panel-header-row">
             <div>
-              <h3>Symulacja inflacyjna — wpływ na marżę</h3>
+              <h3>Symulacja inflacyjna - wpływ na marżę</h3>
               <p class="panel-desc">Stała cena vs rosnący koszt robocizny w czasie.</p>
             </div>
             <div class="inflation-controls">
@@ -866,13 +1058,13 @@ createApp({
         <article class="card panel">
           <div class="table-toolbar">
             <div>
-              <h3>Rentowność portfela — tabela szczegółowa</h3>
+              <h3>Rentowność portfela - tabela szczegółowa</h3>
               <p class="panel-desc">
-                Wyświetlono: <strong>{{ managerTableRows.length }}</strong> z {{ clients.length }} klientów.
+                Wyświetlono: <strong>{{ managerTableRows.length }}</strong> z {{ filteredClients.length }} klientów.
               </p>
             </div>
             <div class="table-local-filters">
-              <!-- Status marży — filtr lokalny tabeli -->
+              <!-- Status marży - filtr lokalny tabeli -->
               <div class="filter-group">
                 <label class="filter-label">Status marży</label>
                 <div class="select-wrap">
@@ -882,11 +1074,6 @@ createApp({
                     <option value="risk">Zagrożeni (&lt;15%)</option>
                   </select>
                 </div>
-              </div>
-              <!-- Wyszukiwarka -->
-              <div class="filter-group">
-                <label class="filter-label">Szukaj</label>
-                <input type="search" class="input compact" v-model="managerSearch" placeholder="Nazwa klienta..." />
               </div>
             </div>
           </div>
@@ -945,17 +1132,21 @@ createApp({
           </article>
         </div>
 
-        <article class="card panel chart-panel exec-chart-full">
-          <h3>Mapa rentowności portfela</h3>
-          <p class="panel-desc">
-            Lewa strona: heatmapa zysku per klient i miesiąc (zielony = zysk, czerwony = strata).
-            Prawa strona: treemapa udziału usług w zysku.
-          </p>
-          <div id="exec-chart-dashboard" class="plotly-container exec-plot"></div>
-        </article>
+        <div class="two-col-charts">
+          <article class="card panel chart-panel exec-chart-panel">
+            <h3>Heatmapa rentowności portfela</h3>
+            <p class="panel-desc">Zysk i strata per klient i miesiąc.</p>
+            <div id="exec-chart-heatmap" class="plotly-container exec-plot"></div>
+          </article>
+          <article class="card panel chart-panel exec-chart-panel">
+            <h3>Struktura zysku wg usług</h3>
+            <p class="panel-desc">Udział usług w zysku.</p>
+            <div id="exec-chart-treemap" class="plotly-container exec-plot"></div>
+          </article>
+        </div>
 
         <article class="card panel" v-if="riskClients.length">
-          <h3>Klienci wymagający uwagi — marża poniżej 15%</h3>
+          <h3>Klienci wymagający uwagi - marża poniżej 15%</h3>
           <p class="panel-desc">Lista klientów z potencjalnym ryzykiem rentowności.</p>
           <div class="table-scroll">
             <table class="data-table">
@@ -979,10 +1170,6 @@ createApp({
             </table>
           </div>
         </article>
-        <div v-else class="empty-state card">
-          <span class="empty-icon">✓</span>
-          <p>Wszyscy klienci mają marżę powyżej 15%.</p>
-        </div>
 
         <article class="card panel chart-panel">
           <h3>Predykcja rentowności nowej umowy</h3>

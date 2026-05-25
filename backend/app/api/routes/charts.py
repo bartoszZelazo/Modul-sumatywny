@@ -131,13 +131,10 @@ def waterfall_profitability(
     if customer_revenue == 0:
         raise HTTPException(status_code=404, detail="Brak danych przychodowych do wygenerowania wykresu.")
     if scope_customer_ids is None:
-        chart_title = "Rentowność - wszyscy użytkownicy: przychód, koszty działów i marża brutto"
         waterfall_name = "Wszyscy użytkownicy"
     elif len(scope_customer_ids) == 1:
-        chart_title = f"Rentowność klienta {scope_customer_ids[0]}: przychód, koszty działów i marża brutto"
         waterfall_name = f"Klient {scope_customer_ids[0]}"
     else:
-        chart_title = f"Rentowność - wybrani klienci ({len(scope_customer_ids)}): przychód, koszty działów i marża brutto"
         waterfall_name = f"{len(scope_customer_ids)} klientów"
 
     cost_by_department = (
@@ -166,7 +163,6 @@ def waterfall_profitability(
     )
     fig.update_layout(
         template="plotly_white",
-        title=chart_title,
         yaxis_title="Kwota (PLN)",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
@@ -623,27 +619,41 @@ def dashboard_executive(
         .sum()
     )
     pivot = heatmap_df.pivot(index="customer_id", columns="month", values="profit").fillna(0.0)
+    profit_values = pivot.values.astype(float)
+    max_abs_profit = max(float(abs(profit_values.min())), float(abs(profit_values.max())), 1.0)
     heatmap = go.Heatmap(
         z=pivot.values.tolist(),
         x=[col.strftime("%Y-%m") for col in pivot.columns],
         y=[f"Klient {idx}" for idx in pivot.index],
-        colorscale="RdYlGn",
-        colorbar={"title": "Zysk"},
+        colorscale=[
+            [0.0, "#b42318"],
+            [0.5, "#fef3c7"],
+            [1.0, "#15803d"],
+        ],
+        zmin=-max_abs_profit,
+        zmax=max_abs_profit,
+        zmid=0,
+        colorbar={"title": "Wynik (PLN)"},
         xaxis="x",
         yaxis="y",
     )
 
+    merged["service_label"] = merged["rodzaj_czynnosci_nazwa"].fillna(merged["rodzaj_czynnosci_id"]).astype(str)
+    merged["customer_label"] = merged["customer_id"].astype(str).map(lambda cid: f"Klient {cid}")
     treemap_df = (
-        merged.groupby(["dzial", "rodzaj_czynnosci_id", "customer_id"], as_index=False)["profit"]
+        merged.groupby(["dzial", "service_label", "customer_label"], as_index=False)["profit"]
         .sum()
-        .rename(columns={"rodzaj_czynnosci_id": "service"})
+        .rename(columns={"service_label": "service"})
     )
     treemap_fig = px.treemap(
         treemap_df,
-        path=["dzial", "service", "customer_id"],
+        path=["dzial", "service", "customer_label"],
         values=treemap_df["profit"].clip(lower=0.01),
         color="profit",
         color_continuous_scale="Blues",
+    )
+    treemap_fig.update_traces(
+        hovertemplate="%{label}<br>Wynik (PLN): %{value:,.2f}<extra></extra>"
     )
     treemap = treemap_fig.data[0]
     treemap.domain = {"x": [0.52, 1.0], "y": [0.0, 1.0]}
