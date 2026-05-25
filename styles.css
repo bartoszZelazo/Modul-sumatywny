@@ -1418,6 +1418,44 @@ input {
     gap: 6px;
 }
 
+.predictor-service-field {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto;
+    gap: 4px 10px;
+    align-items: start;
+}
+
+.predictor-service-field .input-label {
+    grid-column: 1 / -1;
+}
+
+.predictor-service-field .select-wrap {
+    grid-column: 1;
+    grid-row: 2;
+}
+
+.predictor-service-field .billing-model-badge {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: center;
+}
+
+.billing-model-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(34, 0, 75, 0.08);
+    color: var(--nav);
+    font-size: 0.78rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+}
+
 .input-label {
     font-size: 0.82rem;
     font-weight: 700;
@@ -1962,7 +2000,7 @@ input {
 
 .operational-left-panel .plotly-container.compact-plot,
 .operational-right-panel .plotly-container.compact-plot {
-    min-height: 420px;
+    min-height: 460px;
 }
 
 .sunburst-full-width {

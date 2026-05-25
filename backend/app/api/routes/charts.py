@@ -475,8 +475,8 @@ def dashboard_operational(
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),
-        margin=dict(l=20, r=20, t=20, b=10),
-        height=420,
+        margin=dict(l=20, r=20, t=55, b=15),
+        height=460,
     )
 
     right_fig = go.Figure(

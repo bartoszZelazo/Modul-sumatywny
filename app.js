@@ -247,6 +247,35 @@ createApp({
         .sort((a, b) => this.toNumber(a.margin_pct) - this.toNumber(b.margin_pct))
         .slice(0, 10);
     },
+
+    selectedService() {
+      return this.catalog.find((s) => s.id === this.selectedServiceId) || null;
+    },
+
+    projectionShowHours() {
+      const m = this.selectedService?.billing_model;
+      return !m || ["hourly", "fixed", "mixed"].includes(m);
+    },
+
+    projectionShowUnits() {
+      const m = this.selectedService?.billing_model;
+      return !m || ["unit", "subscription", "mixed"].includes(m);
+    },
+
+    projectionBillingLabel() {
+      const map = {
+        hourly: "Godzinowe",
+        fixed: "Kwota stała",
+        unit: "Jednostkowe",
+        subscription: "Abonament",
+        mixed: "Mieszane",
+      };
+      return map[this.selectedService?.billing_model] || "";
+    },
+
+    projectionUnitsLabel() {
+      return this.selectedService?.billing_model === "subscription" ? "Abonamenty / m-c" : "Jednostki / m-c";
+    },
   },
 
   watch: {
@@ -700,8 +729,8 @@ createApp({
           paper_bgcolor: "rgba(0,0,0,0)",
           plot_bgcolor: "#f7f6fb",
           legend: { orientation: "h", yanchor: "bottom", y: 1.12, xanchor: "left", x: 0 },
-          margin: { l: 40, r: 20, t: 20, b: 40 },
-          yaxis: { title: "PLN / rok" },
+          margin: { l: 80, r: 20, t: 20, b: 40 },
+          yaxis: { title: { text: "PLN / rok", standoff: 12 }, automargin: true },
         },
       };
       await this.renderPlot("exec-chart-projection", fig);
@@ -1175,21 +1204,46 @@ createApp({
           <h3>Predykcja rentowności nowej umowy</h3>
           <p class="panel-desc">Wylicz wymaganą stawkę klienta utrzymującą rentowność przy założonym wzroście kosztów.</p>
           <div class="predictor-grid">
-            <div class="predictor-field">
+            <div class="predictor-field predictor-service-field">
               <label class="input-label">Usługa</label>
               <div class="select-wrap">
                 <select class="select" v-model="selectedServiceId">
                   <option v-for="s in catalog" :key="s.id" :value="s.id">{{ s.id }} | {{ s.dzial }} | {{ s.usluga }}</option>
                 </select>
               </div>
+              <span v-if="projectionBillingLabel" class="billing-model-badge">{{ projectionBillingLabel }}</span>
             </div>
-            <div class="predictor-field"><label class="input-label">Godziny / m-c</label><input class="input" type="number" min="0" step="1" v-model.number="projectionForm.monthly_hours" /></div>
-            <div class="predictor-field"><label class="input-label">Jednostki / m-c</label><input class="input" type="number" min="0" step="1" v-model.number="projectionForm.monthly_units" /></div>
-            <div class="predictor-field"><label class="input-label">Liczba osób</label><input class="input" type="number" min="1" step="1" v-model.number="projectionForm.people" /></div>
-            <div class="predictor-field"><label class="input-label">Lata predykcji</label><input class="input" type="number" min="1" max="10" step="1" v-model.number="projectionForm.years" /></div>
-            <div class="predictor-field"><label class="input-label">Wzrost kosztu % r/r</label><input class="input" type="number" min="0" max="100" step="0.5" v-model.number="projectionForm.annual_cost_growth_pct" /></div>
-            <div class="predictor-field"><label class="input-label">Wzrost ceny % r/r</label><input class="input" type="number" min="0" max="100" step="0.5" v-model.number="projectionForm.annual_price_growth_pct" /></div>
-            <div class="predictor-field"><label class="input-label">Docelowa marża %</label><input class="input" type="number" min="0" max="90" step="0.5" v-model.number="projectionForm.target_margin_pct" /></div>
+
+            <div v-if="projectionShowHours" class="predictor-field">
+              <label class="input-label">Godziny / m-c</label>
+              <input class="input" type="number" min="0" step="1" v-model.number="projectionForm.monthly_hours" />
+            </div>
+
+            <div v-if="projectionShowUnits" class="predictor-field">
+              <label class="input-label">{{ projectionUnitsLabel }}</label>
+              <input class="input" type="number" min="0" step="1" v-model.number="projectionForm.monthly_units" />
+            </div>
+
+            <div class="predictor-field">
+              <label class="input-label">Liczba osób</label>
+              <input class="input" type="number" min="1" step="1" v-model.number="projectionForm.people" />
+            </div>
+            <div class="predictor-field">
+              <label class="input-label">Lata predykcji</label>
+              <input class="input" type="number" min="1" max="10" step="1" v-model.number="projectionForm.years" />
+            </div>
+            <div class="predictor-field">
+              <label class="input-label">Wzrost kosztu % r/r</label>
+              <input class="input" type="number" min="0" max="100" step="0.5" v-model.number="projectionForm.annual_cost_growth_pct" />
+            </div>
+            <div class="predictor-field">
+              <label class="input-label">Wzrost ceny % r/r</label>
+              <input class="input" type="number" min="0" max="100" step="0.5" v-model.number="projectionForm.annual_price_growth_pct" />
+            </div>
+            <div class="predictor-field">
+              <label class="input-label">Docelowa marża %</label>
+              <input class="input" type="number" min="0" max="90" step="0.5" v-model.number="projectionForm.target_margin_pct" />
+            </div>
             <div class="predictor-field predictor-action">
               <label class="input-label">Akcja</label>
               <button class="cta" :disabled="projectionLoading" @click="runProjection">{{ projectionLoading ? 'Liczenie...' : 'Policz predykcję' }}</button>
