@@ -3,7 +3,9 @@ from datetime import date
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -23,7 +25,24 @@ BRAND_COLORS = {
 }
 
 
-def _labor_dataframe(db: Session, start_date: date | None = None, end_date: date | None = None) -> pd.DataFrame:
+def _resolve_customer_ids(customer_id: int | None = None, customer_ids: str | None = None) -> list[int] | None:
+    if customer_id is not None:
+        return [customer_id]
+    if not customer_ids:
+        return None
+    try:
+        ids = [int(x.strip()) for x in customer_ids.split(",") if x.strip()]
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Nieprawidłowy format customer_ids — oczekiwano listy liczb po przecinku.")
+    return ids or None
+
+
+def _labor_dataframe(
+    db: Session,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    customer_ids: list[int] | None = None,
+) -> pd.DataFrame:
     labor_sql = text(
         """
         SELECT
@@ -46,6 +65,10 @@ def _labor_dataframe(db: Session, start_date: date | None = None, end_date: date
     labor_df = pd.read_sql(labor_sql, db.bind, params={"start_date": start_date, "end_date": end_date})
     if labor_df.empty:
         return labor_df
+    if customer_ids:
+        labor_df = labor_df[labor_df["customer_id"].isin(customer_ids)]
+    if labor_df.empty:
+        return labor_df
 
     labor_df["hours"] = labor_df["hours"].astype(float)
     labor_df["monthly_rate"] = labor_df["monthly_rate"].astype(float)
@@ -54,7 +77,12 @@ def _labor_dataframe(db: Session, start_date: date | None = None, end_date: date
     return labor_df
 
 
-def _revenue_dataframe(db: Session, start_date: date | None = None, end_date: date | None = None) -> pd.DataFrame:
+def _revenue_dataframe(
+    db: Session,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    customer_ids: list[int] | None = None,
+) -> pd.DataFrame:
     revenue_sql = text(
         """
         SELECT
@@ -73,6 +101,10 @@ def _revenue_dataframe(db: Session, start_date: date | None = None, end_date: da
     revenue_df = pd.read_sql(revenue_sql, db.bind, params={"start_date": start_date, "end_date": end_date})
     if revenue_df.empty:
         return revenue_df
+    if customer_ids:
+        revenue_df = revenue_df[revenue_df["customer_id"].isin(customer_ids)]
+    if revenue_df.empty:
+        return revenue_df
     revenue_df["revenue_net"] = revenue_df["revenue_net"].astype(float)
     return revenue_df
 
@@ -85,43 +117,28 @@ def waterfall_profitability(
     end_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> Response:
-    labor_df = _labor_dataframe(db, start_date, end_date)
+    scope_customer_ids = _resolve_customer_ids(customer_id, customer_ids)
+    labor_df = _labor_dataframe(db, start_date, end_date, scope_customer_ids)
     if labor_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych timesheet do wygenerowania wykresu.")
 
-    revenue_df = _revenue_dataframe(db, start_date, end_date)
+    revenue_df = _revenue_dataframe(db, start_date, end_date, scope_customer_ids)
     if revenue_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych przychodowych crm_contracts do wygenerowania wykresu.")
 
-    if customer_id is not None:
-        customer_labor = labor_df[labor_df["customer_id"] == customer_id]
-        if customer_labor.empty:
-            raise HTTPException(status_code=404, detail=f"Brak danych dla klienta {customer_id}.")
-        customer_revenue = float(revenue_df[revenue_df["customer_id"] == customer_id]["revenue_net"].sum())
-        if customer_revenue == 0:
-            raise HTTPException(status_code=404, detail=f"Brak przychodu dla klienta {customer_id}.")
-        chart_title = f"Rentowność klienta {customer_id}: przychód, koszty działów i marża brutto"
-        waterfall_name = f"Klient {customer_id}"
-    elif customer_ids is not None:
-        try:
-            ids_list = [int(x.strip()) for x in customer_ids.split(",") if x.strip()]
-        except ValueError:
-            raise HTTPException(status_code=422, detail="Nieprawidłowy format customer_ids — oczekiwano listy liczb po przecinku.")
-        customer_labor = labor_df[labor_df["customer_id"].isin(ids_list)]
-        if customer_labor.empty:
-            raise HTTPException(status_code=404, detail="Brak danych dla wybranych klientów.")
-        customer_revenue = float(revenue_df[revenue_df["customer_id"].isin(ids_list)]["revenue_net"].sum())
-        if customer_revenue == 0:
-            raise HTTPException(status_code=404, detail="Brak przychodu dla wybranych klientów.")
-        chart_title = f"Rentowność — wybrani klienci ({len(ids_list)}): przychód, koszty działów i marża brutto"
-        waterfall_name = f"{len(ids_list)} klientów"
+    customer_labor = labor_df
+    customer_revenue = float(revenue_df["revenue_net"].sum())
+    if customer_revenue == 0:
+        raise HTTPException(status_code=404, detail="Brak danych przychodowych do wygenerowania wykresu.")
+    if scope_customer_ids is None:
+        chart_title = "Rentowność - wszyscy użytkownicy: przychód, koszty działów i marża brutto"
+        waterfall_name = "Wszyscy użytkownicy"
+    elif len(scope_customer_ids) == 1:
+        chart_title = f"Rentowność klienta {scope_customer_ids[0]}: przychód, koszty działów i marża brutto"
+        waterfall_name = f"Klient {scope_customer_ids[0]}"
     else:
-        customer_labor = labor_df
-        customer_revenue = float(revenue_df["revenue_net"].sum())
-        if customer_revenue == 0:
-            raise HTTPException(status_code=404, detail="Brak danych przychodowych do wygenerowania wykresu.")
-        chart_title = "Rentowność — pełny portfel: przychód, koszty działów i marża brutto"
-        waterfall_name = "Pełny portfel"
+        chart_title = f"Rentowność - wybrani klienci ({len(scope_customer_ids)}): przychód, koszty działów i marża brutto"
+        waterfall_name = f"{len(scope_customer_ids)} klientów"
 
     cost_by_department = (
         customer_labor.groupby("dzial", as_index=False)["labor_cost"].sum().sort_values("labor_cost", ascending=False)
@@ -173,11 +190,13 @@ def waterfall_profitability(
 
 @router.get("/sunburst-utilization")
 def sunburst_utilization(
+    customer_id: int | None = Query(default=None),
+    customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> Response:
-    labor_df = _labor_dataframe(db, start_date, end_date)
+    labor_df = _labor_dataframe(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
     if labor_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych timesheet do wykresu wykorzystania.")
 
@@ -196,7 +215,6 @@ def sunburst_utilization(
             [1.0, BRAND_COLORS["nav"]],
         ],
         template="plotly_white",
-        title="Wykorzystanie czasu i struktura kosztów według działu, pracownika i klienta",
     )
     fig.update_traces(
         hovertemplate="<b>%{label}</b><br>Godziny: %{value:.2f} h<br>Udział: %{percentParent:.2%}<extra></extra>",
@@ -214,12 +232,15 @@ def sunburst_utilization(
 def inflation_simulation(
     inflation_rate: float = Query(default=0.005, ge=0, le=0.2),
     months: int = Query(default=12, ge=3, le=36),
+    customer_id: int | None = Query(default=None),
+    customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> Response:
-    labor_df = _labor_dataframe(db, start_date, end_date)
-    revenue_df = _revenue_dataframe(db, start_date, end_date)
+    scope_customer_ids = _resolve_customer_ids(customer_id, customer_ids)
+    labor_df = _labor_dataframe(db, start_date, end_date, scope_customer_ids)
+    revenue_df = _revenue_dataframe(db, start_date, end_date, scope_customer_ids)
     if labor_df.empty or revenue_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych do symulacji inflacyjnej.")
 
@@ -233,7 +254,7 @@ def inflation_simulation(
     cost_line = [monthly_cost * ((1 + inflation_rate) ** idx) for idx in range(months)]
     margin_line = [revenue_line[idx] - cost_line[idx] for idx in range(months)]
 
-    fig = go.Figure()
+    fig = make_subplots(specs=[[{"secondary_y": True}]])
     fig.add_trace(
         go.Scatter(
             x=timeline,
@@ -242,7 +263,8 @@ def inflation_simulation(
             name="Przychód (stała cena)",
             line=dict(color=BRAND_COLORS["accent"], width=3),
             hovertemplate="Miesiąc: %{x|%Y-%m}<br>Przychód: %{y:,.2f} PLN<extra></extra>",
-        )
+        ),
+        secondary_y=False,
     )
     fig.add_trace(
         go.Scatter(
@@ -252,7 +274,8 @@ def inflation_simulation(
             name="Koszt (inflacja m/m)",
             line=dict(color=BRAND_COLORS["blue_dark"], width=3),
             hovertemplate="Miesiąc: %{x|%Y-%m}<br>Koszt: %{y:,.2f} PLN<extra></extra>",
-        )
+        ),
+        secondary_y=True,
     )
     fig.add_trace(
         go.Scatter(
@@ -262,7 +285,8 @@ def inflation_simulation(
             name="Marża",
             line=dict(color=BRAND_COLORS["nav_light"], dash="dot", width=2),
             hovertemplate="Miesiąc: %{x|%Y-%m}<br>Marża: %{y:,.2f} PLN<extra></extra>",
-        )
+        ),
+        secondary_y=False,
     )
 
     fig.update_layout(
@@ -276,16 +300,22 @@ def inflation_simulation(
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),
-        yaxis_title="Kwota (PLN)",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
         margin=dict(l=40, r=20, t=80, b=40),
     )
+    fig.update_yaxes(title_text="Przychód / Marża (PLN)", secondary_y=False)
+    fig.update_yaxes(title_text="Koszt (PLN)", secondary_y=True)
     return Response(content=fig.to_json(), media_type="application/json")
 
 
-def _client_financials(db: Session, start_date: date | None = None, end_date: date | None = None) -> pd.DataFrame:
-    labor_df = _labor_dataframe(db, start_date, end_date)
-    revenue_df = _revenue_dataframe(db, start_date, end_date)
+def _client_financials(
+    db: Session,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    customer_ids: list[int] | None = None,
+) -> pd.DataFrame:
+    labor_df = _labor_dataframe(db, start_date, end_date, customer_ids)
+    revenue_df = _revenue_dataframe(db, start_date, end_date, customer_ids)
     if labor_df.empty or revenue_df.empty:
         return pd.DataFrame()
 
@@ -311,11 +341,13 @@ def _client_financials(db: Session, start_date: date | None = None, end_date: da
 
 @router.get("/stacked-revenue-cost-top10")
 def stacked_revenue_cost_top10(
+    customer_id: int | None = Query(default=None),
+    customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> Response:
-    merged = _client_financials(db, start_date, end_date)
+    merged = _client_financials(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
     if merged.empty:
         raise HTTPException(status_code=404, detail="Brak danych do wykresu przychodów i kosztów.")
 
@@ -356,11 +388,13 @@ def stacked_revenue_cost_top10(
 
 @router.get("/margin-variance")
 def margin_variance(
+    customer_id: int | None = Query(default=None),
+    customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> Response:
-    merged = _client_financials(db, start_date, end_date)
+    merged = _client_financials(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
     if merged.empty:
         raise HTTPException(status_code=404, detail="Brak danych do analizy odchyleń marży.")
 
@@ -401,11 +435,13 @@ def margin_variance(
 
 @router.get("/dashboard-operational")
 def dashboard_operational(
+    customer_id: int | None = Query(default=None),
+    customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> Response:
-    labor_df = _labor_dataframe(db, start_date, end_date)
+    labor_df = _labor_dataframe(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
     if labor_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych do dashboardu operacyjnego.")
 
@@ -417,54 +453,70 @@ def dashboard_operational(
     sla_rate = min(99.0, 80.0 + utilization_rate * 0.18)
     backlog_hours = max(0.0, (non_billable_hours * 0.35))
 
-    fig = go.Figure()
-    fig.add_trace(
+    left_fig = make_subplots(rows=2, cols=1, specs=[[{"type": "indicator"}], [{"type": "indicator"}]], vertical_spacing=0.24)
+    left_fig.add_trace(
         go.Indicator(
             mode="gauge+number",
             value=sla_rate,
             title={"text": "Terminowość SLA (%)"},
             gauge={"axis": {"range": [0, 100]}, "bar": {"color": BRAND_COLORS["accent"]}},
-            domain={"x": [0.0, 0.45], "y": [0.55, 1.0]},
-        )
+        ),
+        row=1,
+        col=1,
     )
-    fig.add_trace(
+    left_fig.add_trace(
         go.Indicator(
             mode="gauge+number",
             value=utilization_rate,
             title={"text": "Utilization Rate (%)"},
             gauge={"axis": {"range": [0, 100]}, "bar": {"color": BRAND_COLORS["blue_dark"]}},
-            domain={"x": [0.55, 1.0], "y": [0.55, 1.0]},
-        )
+        ),
+        row=2,
+        col=1,
     )
-    fig.add_trace(
+    left_fig.update_layout(
+        template="plotly_white",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor=BRAND_COLORS["surface"],
+        font=dict(color=BRAND_COLORS["text"]),
+        margin=dict(l=20, r=20, t=20, b=10),
+        height=420,
+    )
+
+    right_fig = go.Figure(
         go.Pie(
             labels=["Billable", "Non-billable", "Backlog"],
             values=[billable_hours, non_billable_hours, backlog_hours],
             hole=0.55,
+            sort=False,
+            showlegend=True,
             marker={"colors": [BRAND_COLORS["accent"], BRAND_COLORS["blue"], BRAND_COLORS["nav_light"]]},
             textinfo="label+percent",
-            domain={"x": [0.0, 1.0], "y": [0.0, 0.48]},
         )
     )
-    fig.update_layout(
+    right_fig.update_layout(
         template="plotly_white",
-        title="Dashboard operacyjny: SLA, wykorzystanie i backlog",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),
-        margin=dict(l=20, r=20, t=80, b=20),
+        legend=dict(orientation="v", yanchor="middle", y=0.5, xanchor="left", x=1.02),
+        margin=dict(l=20, r=140, t=20, b=20),
+        height=420,
     )
-    return Response(content=fig.to_json(), media_type="application/json")
+    return JSONResponse(content={"left": left_fig.to_plotly_json(), "right": right_fig.to_plotly_json()})
 
 
 @router.get("/dashboard-manager")
 def dashboard_manager(
+    customer_id: int | None = Query(default=None),
+    customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> Response:
-    labor_df = _labor_dataframe(db, start_date, end_date)
-    revenue_df = _revenue_dataframe(db, start_date, end_date)
+    scope_customer_ids = _resolve_customer_ids(customer_id, customer_ids)
+    labor_df = _labor_dataframe(db, start_date, end_date, scope_customer_ids)
+    revenue_df = _revenue_dataframe(db, start_date, end_date, scope_customer_ids)
     if labor_df.empty or revenue_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych do dashboardu managerskiego.")
 
@@ -541,12 +593,15 @@ def dashboard_manager(
 
 @router.get("/dashboard-executive")
 def dashboard_executive(
+    customer_id: int | None = Query(default=None),
+    customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> Response:
-    labor_df = _labor_dataframe(db, start_date, end_date)
-    revenue_df = _revenue_dataframe(db, start_date, end_date)
+    scope_customer_ids = _resolve_customer_ids(customer_id, customer_ids)
+    labor_df = _labor_dataframe(db, start_date, end_date, scope_customer_ids)
+    revenue_df = _revenue_dataframe(db, start_date, end_date, scope_customer_ids)
     if labor_df.empty or revenue_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych do dashboardu zarządczego.")
 
@@ -611,11 +666,13 @@ def dashboard_executive(
 
 @router.get("/bullet-progress")
 def bullet_progress(
+    customer_id: int | None = Query(default=None),
+    customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> Response:
-    labor_df = _labor_dataframe(db, start_date, end_date)
+    labor_df = _labor_dataframe(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
     if labor_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych do wykresu bullet.")
 

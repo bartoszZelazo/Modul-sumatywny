@@ -22,13 +22,15 @@ createApp({
       },
 
       // Stan zastosowany (co FAKTYCZNIE widać na wykresach i w KPI)
-      // Aktualizowany dopiero po kliknięciu "Zastosuj filtry"
+      // Aktualizowany automatycznie po zmianie filtrów
       appliedFilters: {
         customerIds: [],
         periodStart: "",
         periodEnd: "",
         contractStatus: "",
       },
+
+      filterSyncTimer: null,
 
       clientDropdownOpen: false,
       clientSearch: "",
@@ -86,7 +88,7 @@ createApp({
     // Pilka zakresu przy wykresie (stan ZASTOSOWANY — co faktycznie widać na wykresie)
     appliedScopeLabel() {
       const ids = this.appliedFilters.customerIds;
-      if (!ids.length) return { text: "Pełny portfel", type: "all" };
+      if (!ids.length) return { text: "Wszyscy klienci", type: "all" };
       if (ids.length === 1) {
         const c = this.clients.find((c) => String(c.key) === ids[0]);
         return { text: c?.label || `Klient ${ids[0]}`, type: "client" };
@@ -111,17 +113,6 @@ createApp({
         chips.push({ key: "periodEnd", text: `Do: ${this.appliedFilters.periodEnd}`, icon: "📅" });
       }
       return chips;
-    },
-
-    // Czy filtry pending różnią się od zastosowanych (jest coś do zastosowania)
-    hasUnappliedChanges() {
-      const f = this.filters;
-      const a = this.appliedFilters;
-      return (
-        JSON.stringify(f.customerIds.slice().sort()) !== JSON.stringify(a.customerIds.slice().sort()) ||
-        f.periodStart !== a.periodStart ||
-        f.periodEnd !== a.periodEnd
-      );
     },
 
     // Jedyne źródło prawdy dla filtrowania klientów — ZAWSZE czyta z appliedFilters
@@ -252,6 +243,15 @@ createApp({
     },
   },
 
+  watch: {
+    filters: {
+      deep: true,
+      handler() {
+        this.scheduleFilterSync();
+      },
+    },
+  },
+
   methods: {
     toNumber(v) {
       const n = Number(v);
@@ -296,6 +296,9 @@ createApp({
       const p = new URLSearchParams();
       if (this.appliedFilters.periodStart) p.set("start_date", this.appliedFilters.periodStart);
       if (this.appliedFilters.periodEnd) p.set("end_date", this.appliedFilters.periodEnd);
+      const ids = this.appliedFilters.customerIds;
+      if (ids.length === 1) p.set("customer_id", ids[0]);
+      else if (ids.length > 1) p.set("customer_ids", ids.join(","));
       Object.entries(extra).forEach(([k, v]) => {
         if (v != null && v !== "") p.set(k, v);
       });
@@ -314,14 +317,12 @@ createApp({
       this.clientDropdownOpen = false;
       this.clientSearch = "";
     },
-    applyClientFilter() {
-      this.clientDropdownOpen = false;
-      this.clientSearch = "";
-      this.applyFilters();
-    },
-    clearClientFilter() {
-      this.filters.customerIds = [];
-      this.clientSearch = "";
+
+    scheduleFilterSync() {
+      clearTimeout(this.filterSyncTimer);
+      this.filterSyncTimer = setTimeout(() => {
+        this.applyFilters({ closeDropdown: false });
+      }, 180);
     },
 
     async switchView(view) {
@@ -364,7 +365,13 @@ createApp({
       } catch (_) {}
     },
 
-    async applyFilters() {
+    async applyFilters(options = {}) {
+      const { closeDropdown = true } = options;
+      if (closeDropdown) {
+        this.clientDropdownOpen = false;
+        this.clientSearch = "";
+      }
+
       // Kopiujemy filtry pending → zastosowane.
       // Od tego momentu appliedFilters = źródło prawdy dla wykresów, KPI i pilki zakresu.
       this.appliedFilters = {
@@ -384,12 +391,7 @@ createApp({
       } else {
         this.filters[key] = "";
       }
-      this.applyFilters();
-    },
-
-    clearAllFilters() {
-      this.filters = { customerIds: [], periodStart: "", periodEnd: "", contractStatus: "" };
-      this.applyFilters();
+      this.applyFilters({ closeDropdown: false });
     },
 
     async refreshView() {
@@ -425,19 +427,14 @@ createApp({
     },
 
     async _loadOperationalCharts() {
-      const ids = this.appliedFilters.customerIds;
-      let waterfallExtra = {};
-      if (ids.length === 1) {
-        waterfallExtra.customer_id = Number.parseInt(ids[0], 10);
-      } else if (ids.length > 1) {
-        waterfallExtra.customer_ids = ids.join(",");
-      }
+      const operationalDashboard = await this.fetchChart("/dashboard-operational");
       await this._renderBatch([
-        { id: "op-chart-waterfall", req: this.fetchChart("/waterfall-profitability", waterfallExtra) },
-        { id: "op-chart-dashboard", req: this.fetchChart("/dashboard-operational") },
+        { id: "op-chart-waterfall", req: this.fetchChart("/waterfall-profitability") },
         { id: "op-chart-bullet", req: this.fetchChart("/bullet-progress") },
         { id: "op-chart-sunburst", req: this.fetchChart("/sunburst-utilization") },
       ]);
+      await this.renderPlot("op-chart-sla", operationalDashboard.left);
+      await this.renderPlot("op-chart-mix", operationalDashboard.right);
     },
 
     async _loadManagerCharts() {
@@ -574,7 +571,7 @@ createApp({
         </div>
       </header>
 
-      <!-- PASEK FILTRÓW — tylko okres, widoczny na wszystkich widokach -->
+      <!-- PASEK FILTRÓW — okres i klient, widoczny na wszystkich widokach -->
       <div class="filter-bar">
         <div class="filter-bar-inner">
           <div class="filter-group">
@@ -585,22 +582,44 @@ createApp({
             <label class="filter-label">Okres do</label>
             <input type="date" class="input compact" v-model="filters.periodEnd" />
           </div>
-          <div class="filter-actions">
-            <button
-              :class="['cta compact', { 'cta-pending': hasUnappliedChanges }]"
-              @click="applyFilters"
-              :disabled="loading || chartsLoading"
-            >
-              {{ loading || chartsLoading ? 'Ładowanie...' : (hasUnappliedChanges ? 'Zastosuj filtry ●' : 'Zastosuj filtry') }}
-            </button>
-            <button
-              v-if="activeFilterChips.length"
-              class="btn-secondary compact btn-clear-all"
-              @click="clearAllFilters"
-              :disabled="loading || chartsLoading"
-            >
-              Wyczyść ({{ activeFilterChips.length }})
-            </button>
+          <div class="filter-group filter-group-wide">
+            <label class="filter-label">Filtr klienta</label>
+            <div class="multiselect" :class="{ open: clientDropdownOpen }">
+              <button
+                type="button"
+                class="multiselect-trigger"
+                @click.stop="toggleClientDropdown"
+              >
+                <span>{{ pendingClientsLabel }}</span>
+                <span class="select-chevron">{{ clientDropdownOpen ? '▲' : '▼' }}</span>
+              </button>
+              <div v-show="clientDropdownOpen" class="multiselect-dropdown" @click.stop>
+                <div class="multiselect-search-wrap">
+                  <input
+                    type="search"
+                    class="input compact multiselect-search-input"
+                    v-model="clientSearch"
+                    placeholder="Szukaj klienta..."
+                  />
+                </div>
+                <div class="multiselect-options">
+                  <label
+                    v-for="opt in filteredClientOptions"
+                    :key="opt.value"
+                    class="multiselect-option"
+                  >
+                    <input type="checkbox" :value="opt.value" v-model="filters.customerIds" />
+                    <span class="multiselect-option-label">{{ opt.label }}</span>
+                  </label>
+                  <p v-if="!filteredClientOptions.length" class="multiselect-empty">Brak wyników</p>
+                </div>
+                <div class="multiselect-footer">
+                  <span class="multiselect-count" v-if="filters.customerIds.length">
+                    Zaznaczono: {{ filters.customerIds.length }}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -638,72 +657,6 @@ createApp({
           <p class="view-desc">Bieżące wykonanie: koszty robocizny, godziny, SLA i struktura usług</p>
         </div>
 
-        <!-- FILTR KLIENTÓW — lokalny, wielokrotny wybór -->
-        <div class="card client-filter-card">
-          <div class="client-filter-row">
-            <div class="client-filter-left">
-              <span class="client-filter-title">Filtr klienta</span>
-            </div>
-            <div class="client-filter-right">
-              <!-- Multi-select dropdown -->
-              <div class="multiselect" :class="{ open: clientDropdownOpen }">
-                <button
-                  type="button"
-                  class="multiselect-trigger"
-                  @click.stop="toggleClientDropdown"
-                >
-                  <span>{{ pendingClientsLabel }}</span>
-                  <span class="select-chevron">{{ clientDropdownOpen ? '▲' : '▼' }}</span>
-                </button>
-                <div v-show="clientDropdownOpen" class="multiselect-dropdown" @click.stop>
-                  <div class="multiselect-search-wrap">
-                    <input
-                      type="search"
-                      class="input compact multiselect-search-input"
-                      v-model="clientSearch"
-                      placeholder="Szukaj klienta..."
-                    />
-                  </div>
-                  <div class="multiselect-options">
-                    <label
-                      v-for="opt in filteredClientOptions"
-                      :key="opt.value"
-                      class="multiselect-option"
-                    >
-                      <input type="checkbox" :value="opt.value" v-model="filters.customerIds" />
-                      <span class="multiselect-option-label">{{ opt.label }}</span>
-                    </label>
-                    <p v-if="!filteredClientOptions.length" class="multiselect-empty">Brak wyników</p>
-                  </div>
-                  <div class="multiselect-footer">
-                    <button class="btn-secondary compact" @click="clearClientFilter">
-                      Wyczyść
-                    </button>
-                    <span class="multiselect-count" v-if="filters.customerIds.length">
-                      Zaznaczono: {{ filters.customerIds.length }}
-                    </span>
-                    <button class="cta compact" @click="applyClientFilter">
-                      Zastosuj
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Zaznaczone klienty jako tagi -->
-              <div class="selected-clients-tags" v-if="appliedFilters.customerIds.length">
-                <span
-                  v-for="id in appliedFilters.customerIds"
-                  :key="id"
-                  class="client-tag"
-                >
-                  {{ clients.find(c => String(c.key) === id)?.label || id }}
-                </span>
-              </div>
-              <span v-else class="no-filter-note">Brak filtra — widoczny pełny portfel</span>
-            </div>
-          </div>
-        </div>
-
         <!-- KPI -->
         <div class="kpi-strip">
           <article
@@ -727,7 +680,7 @@ createApp({
             <div
               :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
             >
-              <span>{{ appliedScopeLabel.type === 'client' ? '🔍' : '📊' }}</span>
+              <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
               {{ appliedScopeLabel.text }}
             </div>
           </div>
@@ -735,16 +688,39 @@ createApp({
         </article>
 
         <!-- Dashboard operacyjny -->
-        <article class="card panel chart-panel">
-          <div class="chart-header-row">
-            <div>
-              <h3>Dashboard operacyjny: SLA, wykorzystanie i backlog godzin</h3>
-              <p class="panel-desc">Wskaźniki terminowości, utilization rate i podział billable/non-billable.</p>
+        <div class="operational-dashboard-grid">
+          <article class="card panel chart-panel operational-left-panel">
+            <div class="chart-header-row">
+              <div>
+                <h3>Terminowość SLA i utilization</h3>
+                <p class="panel-desc">Dwa wskaźniki po lewej stronie pokazują bieżącą efektywność operacyjną.</p>
+              </div>
+              <div
+                :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
+              >
+                <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
+                {{ appliedScopeLabel.text }}
+              </div>
             </div>
-            <div class="chart-scope-pill chart-scope-all"><span>📊</span> Pełny portfel</div>
-          </div>
-          <div id="op-chart-dashboard" class="plotly-container compact-plot"></div>
-        </article>
+            <div id="op-chart-sla" class="plotly-container compact-plot"></div>
+          </article>
+
+          <article class="card panel chart-panel operational-right-panel">
+            <div class="chart-header-row">
+              <div>
+                <h3>Billable / non-billable / backlog</h3>
+                <p class="panel-desc">Donut chart po prawej stronie z osobną legendą dla podziału godzin.</p>
+              </div>
+              <div
+                :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
+              >
+                <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
+                {{ appliedScopeLabel.text }}
+              </div>
+            </div>
+            <div id="op-chart-mix" class="plotly-container compact-plot"></div>
+          </article>
+        </div>
 
         <!-- Dwie kolumny: tabela klientów + bary usług -->
         <div class="overview-grid worker-focused">
@@ -783,16 +759,10 @@ createApp({
           </article>
         </div>
 
-        <!-- Bullet + Sunburst -->
+        <!-- Sunburst -->
         <div class="two-col-charts">
-          <article class="card panel chart-panel">
-            <h3>Godziny kontraktowe vs limit (115%)</h3>
-            <p class="panel-desc">Każdy pasek to rzeczywiste godziny — linia to próg ostrzegawczy.</p>
-            <div id="op-chart-bullet" class="plotly-container bullet-plot"></div>
-          </article>
-          <article class="card panel chart-panel">
+          <article class="card panel chart-panel sunburst-full-width">
             <h3>Struktura czasu: dział → pracownik → klient</h3>
-            <p class="panel-desc">Drill-down: kliknij segment, aby zobaczyć szczegóły.</p>
             <div id="op-chart-sunburst" class="plotly-container compact-plot"></div>
           </article>
         </div>
@@ -827,7 +797,12 @@ createApp({
                 <h3>Przychody vs koszty — top 10 klientów</h3>
                 <p class="panel-desc">Wizualne porównanie struktury przychodów i kosztów na klienta.</p>
               </div>
-              <div class="chart-scope-pill chart-scope-all"><span>📊</span> Pełny portfel</div>
+              <div
+                :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
+              >
+                <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
+                {{ appliedScopeLabel.text }}
+              </div>
             </div>
             <div id="mgr-chart-stacked" class="plotly-container compact-plot"></div>
           </article>
@@ -837,7 +812,12 @@ createApp({
                 <h3>Odchylenia marży: plan vs realizacja</h3>
                 <p class="panel-desc">Wpływ rabatów na marżę rzeczywistą względem planowanej.</p>
               </div>
-              <div class="chart-scope-pill chart-scope-all"><span>📊</span> Pełny portfel</div>
+              <div
+                :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
+              >
+                <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
+                {{ appliedScopeLabel.text }}
+              </div>
             </div>
             <div id="mgr-chart-variance" class="plotly-container compact-plot"></div>
           </article>
@@ -850,7 +830,12 @@ createApp({
               <h3>Trend marży i efektywność zespołów</h3>
               <p class="panel-desc">Lewa oś: miesięczny trend marży. Prawa oś: zależność wielkości zespołu od marży.</p>
             </div>
-            <div class="chart-scope-pill chart-scope-all"><span>📊</span> Pełny portfel</div>
+            <div
+              :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
+            >
+              <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
+              {{ appliedScopeLabel.text }}
+            </div>
           </div>
           <div id="mgr-chart-dashboard" class="plotly-container compact-plot"></div>
         </article>

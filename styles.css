@@ -943,19 +943,23 @@ input {
 .multiselect {
     position: relative;
     flex-shrink: 0;
+    width: 100%;
 }
 
 .multiselect-trigger {
-    display: inline-flex;
+    display: flex;
+    width: 100%;
+    height: 64px;
+    padding: 0 20px;
     align-items: center;
-    gap: 8px;
-    padding: 7px 14px;
-    border-radius: 999px;
+    justify-content: space-between;
+    gap: 12px;
+    border-radius: 14px;
     border: 1.5px solid var(--border);
     background: white;
     cursor: pointer;
-    font-size: 0.88rem;
-    font-weight: 600;
+    font-size: 1rem;
+    font-weight: 500;
     color: var(--text);
     transition: border-color 0.15s, box-shadow 0.15s;
     white-space: nowrap;
@@ -1308,6 +1312,7 @@ input {
 .chart-panel .plotly-container.compact-plot {
     min-height: 280px;
     margin-top: 2px;
+    width: 100%;
 }
 
 .waterfall-full {
@@ -1632,6 +1637,8 @@ input {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    flex: 1 1 220px;
+    min-width: 220px;
 }
 
 .filter-label {
@@ -1868,6 +1875,27 @@ input {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
+    width: 100%;
+}
+
+.operational-dashboard-grid {
+    display: grid;
+    grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.45fr);
+    gap: 12px;
+    width: 100%;
+}
+
+.operational-left-panel .plotly-container.compact-plot,
+.operational-right-panel .plotly-container.compact-plot {
+    min-height: 420px;
+}
+
+.sunburst-full-width {
+    grid-column: 1 / -1;
+}
+
+.sunburst-full-width .plotly-container.compact-plot {
+    min-height: 500px;
 }
 
 .bullet-plot {
@@ -2152,12 +2180,12 @@ input {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
-    .two-col-charts {
-        grid-template-columns: 1fr;
-    }
-
     .view-nav {
         gap: 4px;
+    }
+
+    .operational-dashboard-grid {
+        grid-template-columns: 1fr;
     }
 
     .view-tab {
