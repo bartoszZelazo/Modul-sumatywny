@@ -80,6 +80,7 @@ def _revenue_dataframe(db: Session, start_date: date | None = None, end_date: da
 @router.get("/waterfall-profitability")
 def waterfall_profitability(
     customer_id: int | None = Query(default=None),
+    customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
@@ -92,14 +93,35 @@ def waterfall_profitability(
     if revenue_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych przychodowych crm_contracts do wygenerowania wykresu.")
 
-    selected_customer = customer_id if customer_id is not None else int(labor_df["customer_id"].iloc[0])
-    customer_labor = labor_df[labor_df["customer_id"] == selected_customer]
-    if customer_labor.empty:
-        raise HTTPException(status_code=404, detail=f"Brak danych dla klienta {selected_customer}.")
-
-    customer_revenue = revenue_df[revenue_df["customer_id"] == selected_customer]["revenue_net"].sum()
-    if customer_revenue == 0:
-        raise HTTPException(status_code=404, detail=f"Brak przychodu dla klienta {selected_customer}.")
+    if customer_id is not None:
+        customer_labor = labor_df[labor_df["customer_id"] == customer_id]
+        if customer_labor.empty:
+            raise HTTPException(status_code=404, detail=f"Brak danych dla klienta {customer_id}.")
+        customer_revenue = float(revenue_df[revenue_df["customer_id"] == customer_id]["revenue_net"].sum())
+        if customer_revenue == 0:
+            raise HTTPException(status_code=404, detail=f"Brak przychodu dla klienta {customer_id}.")
+        chart_title = f"Rentowność klienta {customer_id}: przychód, koszty działów i marża brutto"
+        waterfall_name = f"Klient {customer_id}"
+    elif customer_ids is not None:
+        try:
+            ids_list = [int(x.strip()) for x in customer_ids.split(",") if x.strip()]
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Nieprawidłowy format customer_ids — oczekiwano listy liczb po przecinku.")
+        customer_labor = labor_df[labor_df["customer_id"].isin(ids_list)]
+        if customer_labor.empty:
+            raise HTTPException(status_code=404, detail="Brak danych dla wybranych klientów.")
+        customer_revenue = float(revenue_df[revenue_df["customer_id"].isin(ids_list)]["revenue_net"].sum())
+        if customer_revenue == 0:
+            raise HTTPException(status_code=404, detail="Brak przychodu dla wybranych klientów.")
+        chart_title = f"Rentowność — wybrani klienci ({len(ids_list)}): przychód, koszty działów i marża brutto"
+        waterfall_name = f"{len(ids_list)} klientów"
+    else:
+        customer_labor = labor_df
+        customer_revenue = float(revenue_df["revenue_net"].sum())
+        if customer_revenue == 0:
+            raise HTTPException(status_code=404, detail="Brak danych przychodowych do wygenerowania wykresu.")
+        chart_title = "Rentowność — pełny portfel: przychód, koszty działów i marża brutto"
+        waterfall_name = "Pełny portfel"
 
     cost_by_department = (
         customer_labor.groupby("dzial", as_index=False)["labor_cost"].sum().sort_values("labor_cost", ascending=False)
@@ -113,7 +135,7 @@ def waterfall_profitability(
 
     fig = go.Figure(
         go.Waterfall(
-            name=f"Klient {selected_customer}",
+            name=waterfall_name,
             orientation="v",
             measure=measures,
             x=x_labels,
@@ -127,7 +149,7 @@ def waterfall_profitability(
     )
     fig.update_layout(
         template="plotly_white",
-        title=f"Rentowność klienta {selected_customer}: przychód, koszty działów i marża brutto",
+        title=chart_title,
         yaxis_title="Kwota (PLN)",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
