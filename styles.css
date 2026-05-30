@@ -1913,6 +1913,19 @@ input {
     min-height: 480px;
 }
 
+.exec-chart-utilization-panel {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    min-height: 1160px;
+}
+
+.exec-chart-utilization-panel .plotly-container.exec-plot {
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+}
+
 /* ═══════════════════════════════════════════════════════════
    BADGES (MARŻA, STATUSY)
    ═══════════════════════════════════════════════════════════ */

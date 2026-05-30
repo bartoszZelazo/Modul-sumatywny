@@ -45,21 +45,33 @@ def _labor_dataframe(
 ) -> pd.DataFrame:
     labor_sql = text(
         """
+        WITH service_tree AS (
+            SELECT
+                s.id AS czynnosc_id,
+                s.name AS czynnosc_nazwa,
+                COALESCE(parent.id, s.id) AS rodzaj_czynnosci_id,
+                COALESCE(parent.name, s.name) AS rodzaj_czynnosci_nazwa
+            FROM service s
+            LEFT JOIN service parent ON parent.id = s.parent_id
+        )
         SELECT
-            ts.data,
-            ts.customer_id,
-            ts.rodzaj_czynnosci_id,
-            ts.rodzaj_czynnosci_nazwa,
-            ts.czynnosc_id,
-            ts.prac_id,
+            e.day AS data,
+            e.customer_id,
+            st.rodzaj_czynnosci_id::text,
+            st.rodzaj_czynnosci_nazwa,
+            st.czynnosc_id::text,
+            st.czynnosc_nazwa,
+            e.user_id::int AS prac_id,
             COALESCE(tp.jednostka, 'Nieznany dział') AS dzial,
-            COALESCE(tp.imie, '') || ' ' || COALESCE(tp.nazwisko, '') AS pracownik,
-            COALESCE(ts.czas_zadania_h, 0)::numeric AS hours,
+            COALESCE(u.name, COALESCE(tp.imie, '') || ' ' || COALESCE(tp.nazwisko, '')) AS pracownik,
+            COALESCE(EXTRACT(EPOCH FROM e.duration) / 3600.0, 0)::numeric AS hours,
             COALESCE(tp.stawka, 0)::numeric AS monthly_rate
-        FROM timesheety ts
-        LEFT JOIN t_prac tp ON tp.prac_id = ts.prac_id
-        WHERE (:start_date IS NULL OR ts.data >= :start_date)
-          AND (:end_date IS NULL OR ts.data <= :end_date)
+        FROM entry e
+        LEFT JOIN service_tree st ON st.czynnosc_id = e.service_id
+        LEFT JOIN "user" u ON u.id = e.user_id
+        LEFT JOIN t_prac tp ON tp.prac_id = u.id::int
+        WHERE (:start_date IS NULL OR e.day >= :start_date)
+          AND (:end_date IS NULL OR e.day <= :end_date)
         """
     )
     labor_df = pd.read_sql(labor_sql, db.bind, params={"start_date": start_date, "end_date": end_date})
@@ -87,6 +99,7 @@ def _revenue_dataframe(
         """
         SELECT
             cr.customer_id,
+            COALESCE(c.name, 'Klient ' || cr.customer_id::text) AS customer_name,
             cr.rodzaj_czynnosci_id,
             cr.czynnosc_id,
             cr.period_date,
@@ -94,6 +107,7 @@ def _revenue_dataframe(
             COALESCE(cr.discount_pct, 0) AS discount_pct,
             (cr.revenue_gross * (1 - COALESCE(cr.discount_pct, 0) / 100.0)) AS revenue_net
         FROM crm_contracts cr
+        LEFT JOIN customer c ON c.id = cr.customer_id
         WHERE (:start_date IS NULL OR cr.period_date >= :start_date)
           AND (:end_date IS NULL OR cr.period_date <= :end_date)
         """
@@ -106,6 +120,7 @@ def _revenue_dataframe(
     if revenue_df.empty:
         return revenue_df
     revenue_df["revenue_net"] = revenue_df["revenue_net"].astype(float)
+    revenue_df["customer_name"] = revenue_df["customer_name"].fillna(revenue_df["customer_id"].astype(str).map(lambda cid: f"Klient {cid}"))
     return revenue_df
 
 
@@ -120,7 +135,7 @@ def waterfall_profitability(
     scope_customer_ids = _resolve_customer_ids(customer_id, customer_ids)
     labor_df = _labor_dataframe(db, start_date, end_date, scope_customer_ids)
     if labor_df.empty:
-        raise HTTPException(status_code=404, detail="Brak danych timesheet do wygenerowania wykresu.")
+        raise HTTPException(status_code=404, detail="Brak danych ewidencji czasu do wygenerowania wykresu.")
 
     revenue_df = _revenue_dataframe(db, start_date, end_date, scope_customer_ids)
     if revenue_df.empty:
@@ -140,12 +155,36 @@ def waterfall_profitability(
     cost_by_department = (
         customer_labor.groupby("dzial", as_index=False)["labor_cost"].sum().sort_values("labor_cost", ascending=False)
     )
+    max_departments = 8
+    if len(cost_by_department) > max_departments:
+        top_departments = cost_by_department.head(max_departments).copy()
+        remaining_cost = float(cost_by_department.iloc[max_departments:]["labor_cost"].sum())
+        if remaining_cost > 0:
+            top_departments = pd.concat(
+                [
+                    top_departments,
+                    pd.DataFrame([{"dzial": "Pozostałe działy", "labor_cost": remaining_cost}]),
+                ],
+                ignore_index=True,
+            )
+        cost_by_department = top_departments
+
+    max_label_len = 18
+    cost_by_department["dzial_short"] = cost_by_department["dzial"].apply(
+        lambda value: value if len(str(value)) <= max_label_len else f"{str(value)[:max_label_len - 1]}…"
+    )
+
     total_cost = float(cost_by_department["labor_cost"].sum())
     margin = float(customer_revenue - total_cost)
 
-    x_labels = ["Przychód netto"] + cost_by_department["dzial"].tolist() + ["Marża brutto"]
+    x_labels = ["Przychód netto"] + cost_by_department["dzial_short"].tolist() + ["Marża brutto"]
     y_values = [float(customer_revenue)] + (-cost_by_department["labor_cost"]).tolist() + [0]
     measures = ["absolute"] + ["relative"] * len(cost_by_department) + ["total"]
+    full_labels = ["Przychód netto"] + cost_by_department["dzial"].tolist() + ["Marża brutto"]
+
+    income_color = "#15803d"
+    cost_color = "#b42318"
+    margin_color = income_color if margin >= 0 else cost_color
 
     fig = go.Figure(
         go.Waterfall(
@@ -154,11 +193,12 @@ def waterfall_profitability(
             measure=measures,
             x=x_labels,
             y=y_values,
-            decreasing={"marker": {"color": BRAND_COLORS["nav_light"]}},
-            increasing={"marker": {"color": BRAND_COLORS["accent"]}},
-            totals={"marker": {"color": BRAND_COLORS["nav"]}},
+            customdata=full_labels,
+            decreasing={"marker": {"color": cost_color}},
+            increasing={"marker": {"color": income_color}},
+            totals={"marker": {"color": margin_color}},
             connector={"line": {"color": "#7a7a7a", "width": 1}},
-            hovertemplate="%{x}<br>%{y:,.2f} PLN<extra></extra>",
+            hovertemplate="%{customdata}<br>%{y:,.2f} PLN<extra></extra>",
         )
     )
     fig.update_layout(
@@ -168,7 +208,9 @@ def waterfall_profitability(
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),
         showlegend=False,
-        margin=dict(l=40, r=20, t=80, b=40),
+        margin=dict(l=30, r=20, t=80, b=90),
+        xaxis=dict(tickangle=-25, automargin=True),
+        yaxis=dict(automargin=True),
         annotations=[
             dict(
                 x=1,
@@ -184,43 +226,158 @@ def waterfall_profitability(
     return Response(content=fig.to_json(), media_type="application/json")
 
 
-@router.get("/sunburst-utilization")
-def sunburst_utilization(
+def _stacked_utilization_figure(labor_df: pd.DataFrame, drill_user_id: int | None = None) -> go.Figure:
+    palette = px.colors.qualitative.Plotly
+
+    if drill_user_id is None:
+        utilization_df = labor_df.groupby(["prac_id", "pracownik", "customer_id", "klient"], as_index=False)["hours"].sum()
+        if utilization_df.empty:
+            raise HTTPException(status_code=404, detail="Brak danych ewidencji czasu do wykresu wykorzystania.")
+
+        top_workers = (
+            utilization_df.groupby(["prac_id", "pracownik"], as_index=False)["hours"]
+            .sum()
+            .sort_values("hours", ascending=False)
+            .head(12)
+        )
+        utilization_df = utilization_df[utilization_df["prac_id"].isin(top_workers["prac_id"])].copy()
+        utilization_df["worker_label"] = pd.Categorical(
+            utilization_df["pracownik"], categories=top_workers["pracownik"].tolist(), ordered=True
+        )
+
+        top_clients = (
+            utilization_df.groupby(["customer_id", "klient"], as_index=False)["hours"]
+            .sum()
+            .sort_values("hours", ascending=False)
+            .head(8)
+        )
+        top_client_ids = top_clients["customer_id"].tolist()
+        utilization_df["segment_label"] = utilization_df.apply(
+            lambda row: row["klient"] if row["customer_id"] in top_client_ids else "Pozostali klienci",
+            axis=1,
+        )
+
+        utilization_df["worker_display"] = utilization_df.apply(
+            lambda row: f"{row['pracownik']} ({int(row['prac_id'])})",
+            axis=1,
+        )
+
+        stacked_df = utilization_df.groupby(["prac_id", "pracownik", "worker_display", "segment_label"], as_index=False)["hours"].sum()
+        y_labels = top_workers.apply(lambda row: f"{row['pracownik']} ({int(row['prac_id'])})", axis=1).tolist()
+        y_field = "worker_label"
+        id_field = "prac_id"
+        title = "Struktura czasu: pracownik → klient"
+        subtitle = "Kliknij segment pracownika, aby przejść do szczegółów usługi. Oddziały są wykluczone z widoku."
+        x_axis_title = "Godziny"
+        y_axis_title = "Pracownik"
+    else:
+        detail_df = labor_df[labor_df["prac_id"] == drill_user_id].copy()
+        if detail_df.empty:
+            raise HTTPException(status_code=404, detail="Nie znaleziono danych dla wybranego pracownika.")
+
+        detail_df["service_label"] = detail_df["czynnosc_nazwa"].fillna(detail_df["rodzaj_czynnosci_nazwa"])
+        detail_df["service_label"] = detail_df["service_label"].fillna(detail_df["czynnosc_id"].astype(str))
+
+        top_services = (
+            detail_df.groupby(["czynnosc_id", "service_label"], as_index=False)["hours"]
+            .sum()
+            .sort_values("hours", ascending=False)
+            .head(12)
+        )
+        top_service_ids = top_services["czynnosc_id"].tolist()
+        detail_df = detail_df[detail_df["czynnosc_id"].isin(top_service_ids)].copy()
+
+        top_clients = (
+            detail_df.groupby(["customer_id", "klient"], as_index=False)["hours"]
+            .sum()
+            .sort_values("hours", ascending=False)
+            .head(8)
+        )
+        top_client_ids = top_clients["customer_id"].tolist()
+        detail_df["segment_label"] = detail_df.apply(
+            lambda row: row["klient"] if row["customer_id"] in top_client_ids else "Pozostali klienci",
+            axis=1,
+        )
+
+        detail_df["service_display"] = detail_df["service_label"].astype(str)
+
+        stacked_df = detail_df.groupby(["czynnosc_id", "service_display", "segment_label"], as_index=False)["hours"].sum()
+        y_labels = top_services["service_label"].tolist()
+        y_field = "service_label"
+        id_field = "czynnosc_id"
+        employee_name = str(detail_df["pracownik"].dropna().iloc[0]) if detail_df["pracownik"].notna().any() else f"Pracownik {drill_user_id}"
+        title = f"Struktura czasu: {employee_name}"
+        subtitle = "Szczegół usług dla wybranego pracownika, bez podziału na oddziały."
+        x_axis_title = "Godziny"
+        y_axis_title = "Usługa"
+
+    segment_labels = list(dict.fromkeys(stacked_df["segment_label"].tolist()))
+    fig = go.Figure()
+    for index, segment_label in enumerate(segment_labels):
+        segment_df = stacked_df[stacked_df["segment_label"] == segment_label].copy()
+        display_field = "worker_display" if drill_user_id is None else "service_display"
+        x_lookup = segment_df.set_index(display_field)["hours"].to_dict()
+        id_lookup = segment_df.drop_duplicates(subset=[display_field]).set_index(display_field)[id_field].to_dict()
+        customdata = [[id_lookup.get(label), label, segment_label] for label in y_labels]
+        fig.add_trace(
+            go.Bar(
+                orientation="h",
+                x=[float(x_lookup.get(label, 0.0)) for label in y_labels],
+                y=y_labels,
+                name=str(segment_label),
+                marker_color=palette[index % len(palette)],
+                customdata=customdata,
+                hovertemplate="<b>%{y}</b><br>Segment: %{customdata[2]}<br>Godziny: %{x:.2f} h<extra></extra>",
+            )
+        )
+
+    height = max(900, 70 * len(y_labels) + 220)
+
+    fig.update_layout(
+        template="plotly_white",
+        barmode="stack",
+        title=title,
+        xaxis_title=x_axis_title,
+        yaxis_title=y_axis_title,
+        legend_title_text="Klient",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor=BRAND_COLORS["surface"],
+        font=dict(color=BRAND_COLORS["text"]),
+        height=height,
+        margin=dict(l=30, r=30, t=90, b=80),
+        xaxis=dict(automargin=True),
+        yaxis=dict(automargin=True, categoryorder="array", categoryarray=y_labels),
+        bargap=0.18,
+        annotations=[
+            dict(
+                x=0,
+                y=1.08,
+                xref="paper",
+                yref="paper",
+                showarrow=False,
+                align="left",
+                text=subtitle,
+                font=dict(size=12, color=BRAND_COLORS["text"]),
+            )
+        ],
+    )
+    return fig
+
+
+@router.get("/stacked-utilization")
+def stacked_utilization(
     customer_id: int | None = Query(default=None),
     customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
+    drill_user_id: int | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> Response:
     labor_df = _labor_dataframe(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
     if labor_df.empty:
-        raise HTTPException(status_code=404, detail="Brak danych timesheet do wykresu wykorzystania.")
+        raise HTTPException(status_code=404, detail="Brak danych ewidencji czasu do wykresu wykorzystania.")
 
-    utilization_df = (
-        labor_df.groupby(["dzial", "pracownik", "klient"], as_index=False)["hours"].sum().rename(columns={"hours": "godziny"})
-    )
-
-    fig = px.sunburst(
-        utilization_df,
-        path=["dzial", "pracownik", "klient"],
-        values="godziny",
-        color="godziny",
-        color_continuous_scale=[
-            [0.0, BRAND_COLORS["accent_soft"]],
-            [0.5, BRAND_COLORS["blue"]],
-            [1.0, BRAND_COLORS["nav"]],
-        ],
-        template="plotly_white",
-    )
-    fig.update_traces(
-        hovertemplate="<b>%{label}</b><br>Godziny: %{value:.2f} h<br>Udział: %{percentParent:.2%}<extra></extra>",
-    )
-    fig.update_layout(
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor=BRAND_COLORS["surface"],
-        font=dict(color=BRAND_COLORS["text"]),
-        margin=dict(l=10, r=10, t=80, b=10),
-    )
+    fig = _stacked_utilization_figure(labor_df, drill_user_id)
     return Response(content=fig.to_json(), media_type="application/json")
 
 

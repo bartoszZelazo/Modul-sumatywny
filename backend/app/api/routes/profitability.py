@@ -55,17 +55,22 @@ def _query_aggregates(
     base_sql = f"""
         WITH normalized AS (
             SELECT
-                ts.customer_id,
-                ts.rodzaj_czynnosci_id,
-                ts.rodzaj_czynnosci_nazwa,
-                ts.czynnosc_id,
-                ts.czynnosc_nazwa,
-                COALESCE(ts.czas_zadania_h, 0)::numeric AS hours,
+                e.customer_id,
+                COALESCE(c.name, 'Klient ' || e.customer_id::text) AS customer_name,
+                COALESCE(parent.id, s.id)::text AS rodzaj_czynnosci_id,
+                COALESCE(parent.name, s.name) AS rodzaj_czynnosci_nazwa,
+                s.id::text AS czynnosc_id,
+                s.name AS czynnosc_nazwa,
+                COALESCE(EXTRACT(EPOCH FROM e.duration) / 3600.0, 0)::numeric AS hours,
                 COALESCE(tp.stawka, 0)::numeric AS monthly_rate
-            FROM timesheety ts
-            LEFT JOIN t_prac tp ON tp.prac_id = ts.prac_id
-            WHERE (:start_date IS NULL OR ts.data >= :start_date)
-              AND (:end_date IS NULL OR ts.data <= :end_date)
+            FROM entry e
+            LEFT JOIN service s ON s.id = e.service_id
+            LEFT JOIN service parent ON parent.id = s.parent_id
+            LEFT JOIN "user" u ON u.id = e.user_id
+            LEFT JOIN t_prac tp ON tp.prac_id = u.id::int
+            LEFT JOIN customer c ON c.id = e.customer_id
+            WHERE (:start_date IS NULL OR e.day >= :start_date)
+              AND (:end_date IS NULL OR e.day <= :end_date)
         ),
         cost_grouped AS (
             SELECT
@@ -108,14 +113,18 @@ def _query_aggregates(
     count_sql = f"""
         WITH normalized AS (
             SELECT
-                ts.customer_id,
-                ts.rodzaj_czynnosci_id,
-                ts.rodzaj_czynnosci_nazwa,
-                ts.czynnosc_id,
-                ts.czynnosc_nazwa
-            FROM timesheety ts
-            WHERE (:start_date IS NULL OR ts.data >= :start_date)
-              AND (:end_date IS NULL OR ts.data <= :end_date)
+                e.customer_id,
+                COALESCE(c.name, 'Klient ' || e.customer_id::text) AS customer_name,
+                COALESCE(parent.id, s.id)::text AS rodzaj_czynnosci_id,
+                COALESCE(parent.name, s.name) AS rodzaj_czynnosci_nazwa,
+                s.id::text AS czynnosc_id,
+                s.name AS czynnosc_nazwa
+            FROM entry e
+            LEFT JOIN service s ON s.id = e.service_id
+            LEFT JOIN service parent ON parent.id = s.parent_id
+            LEFT JOIN customer c ON c.id = e.customer_id
+            WHERE (:start_date IS NULL OR e.day >= :start_date)
+              AND (:end_date IS NULL OR e.day <= :end_date)
         )
         SELECT COUNT(*)::int FROM (
             SELECT {group_id_expr} AS key, {group_label_expr} AS label
@@ -162,7 +171,7 @@ def profitability_by_clients(
     items, total_items = _query_aggregates(
         db=db,
         group_id_expr="customer_id::text",
-        group_label_expr="'Klient ' || customer_id::text",
+        group_label_expr="customer_name",
         revenue_group_id_expr="cr.customer_id::text",
         start_date=start_date,
         end_date=end_date,
@@ -227,13 +236,16 @@ def profitability_alerts(
     sql = """
         WITH normalized AS (
             SELECT
-                ts.customer_id,
-                COALESCE(ts.czas_zadania_h, 0)::numeric AS hours,
+                e.customer_id,
+                COALESCE(c.name, 'Klient ' || e.customer_id::text) AS customer_name,
+                COALESCE(EXTRACT(EPOCH FROM e.duration) / 3600.0, 0)::numeric AS hours,
                 COALESCE(tp.stawka, 0)::numeric AS monthly_rate
-            FROM timesheety ts
-            LEFT JOIN t_prac tp ON tp.prac_id = ts.prac_id
-            WHERE (:start_date IS NULL OR ts.data >= :start_date)
-              AND (:end_date IS NULL OR ts.data <= :end_date)
+            FROM entry e
+            LEFT JOIN customer c ON c.id = e.customer_id
+            LEFT JOIN "user" u ON u.id = e.user_id
+            LEFT JOIN t_prac tp ON tp.prac_id = u.id::int
+            WHERE (:start_date IS NULL OR e.day >= :start_date)
+              AND (:end_date IS NULL OR e.day <= :end_date)
         ),
         by_client AS (
             SELECT

@@ -3,81 +3,107 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Admin Data Panel</title>
+  <title>Admin Data Panel | Schema DB</title>
   <style>
-    body { font-family: Inter, Arial, sans-serif; margin: 0; background: #f6f7fb; color: #111827; }
-    .wrap { max-width: 1200px; margin: 0 auto; padding: 24px; }
-    h1 { margin: 0 0 8px; font-size: 1.8rem; }
-    p { margin: 0 0 18px; color: #4b5563; }
+    body { font-family: Inter, Arial, sans-serif; margin: 0; background: linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%); color: #0f172a; }
+    .wrap { max-width: 1400px; margin: 0 auto; padding: 28px 22px 40px; }
+    h1 { margin: 0 0 8px; font-size: 1.9rem; letter-spacing: -0.02em; }
+    p { margin: 0 0 18px; color: #475569; }
     .row { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
-    button { background: #22004b; color: white; border: 0; border-radius: 8px; padding: 10px 14px; cursor: pointer; font-weight: 600; }
-    button.secondary { background: #334155; }
-    .status { font-size: 0.92rem; color: #1f2937; }
+    button { background: #1f2a5c; color: white; border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; font-weight: 700; }
+    button.secondary { background: #475569; }
+    button.ghost { background: #e2e8f0; color: #0f172a; }
+    .status { font-size: 0.94rem; color: #1f2937; }
     .status.error { color: #b42318; }
-    .card { background: white; border-radius: 14px; box-shadow: 0 6px 18px rgba(17, 24, 39, 0.08); padding: 16px; margin-top: 18px; }
+    .grid { display: grid; grid-template-columns: 1.7fr 1fr; gap: 18px; margin-top: 18px; }
+    .stack { display: grid; gap: 18px; }
+    .card { background: rgba(255,255,255,0.92); border: 1px solid rgba(148,163,184,0.18); border-radius: 18px; box-shadow: 0 18px 40px rgba(15, 23, 42, 0.08); padding: 16px; }
     .card h2 { margin: 0 0 12px; font-size: 1.1rem; }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
     th, td { border-bottom: 1px solid #e5e7eb; padding: 8px 6px; text-align: left; vertical-align: middle; }
-    th { color: #374151; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.03em; }
-    input { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; font: inherit; }
+    th { color: #475569; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    input, select { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 8px; font: inherit; background: #fff; }
     .tiny { width: 110px; }
-    .medium { width: 140px; }
+    .medium { width: 150px; }
+    .wide { width: 220px; }
     .action { min-width: 90px; }
+    .hint { color: #64748b; font-size: 0.85rem; margin-top: 8px; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <h1>Admin Data Panel</h1>
-    <p>Edycja danych źródłowych bezpośrednio z przeglądarki.</p>
+    <p>Podgląd i edycja danych z modelu <code>entry / customer / service</code> oraz kompatybilnych tabel CRM.</p>
     <div class="row">
       <button id="reloadAll">Odśwież dane</button>
+      <button id="reloadEntries" class="ghost">Tylko wpisy</button>
       <span id="status" class="status"></span>
     </div>
 
-    <section class="card">
-      <h2>Timesheety</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>row_ref</th>
-            <th>prac_id</th>
-            <th>customer_id</th>
-            <th>data</th>
-            <th>godziny</th>
-            <th>rodzaj</th>
-            <th>czynność</th>
-            <th class="action">Akcja</th>
-          </tr>
-        </thead>
-        <tbody id="timesheetBody"></tbody>
-      </table>
-    </section>
+    <div class="grid">
+      <section class="card">
+        <h2>Wpisy entry</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Użytkownik</th>
+              <th>Klient</th>
+              <th>Dzień</th>
+              <th>Start</th>
+              <th>Godz.</th>
+              <th>Usługa</th>
+              <th>Stan</th>
+              <th>Akcja</th>
+            </tr>
+          </thead>
+          <tbody id="entryBody"></tbody>
+        </table>
+      </section>
 
-    <section class="card">
-      <h2>CRM Contracts</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>id</th>
-            <th>customer_id</th>
-            <th>period_date</th>
-            <th>revenue_gross</th>
-            <th>discount_pct</th>
-            <th>rodzaj</th>
-            <th>czynność</th>
-            <th class="action">Akcja</th>
-          </tr>
-        </thead>
-        <tbody id="crmBody"></tbody>
-      </table>
-    </section>
+      <div class="stack">
+        <section class="card">
+          <h2>Klienci</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Nazwa</th>
+                <th>Wpisy</th>
+                <th>Przychód netto</th>
+              </tr>
+            </thead>
+            <tbody id="customerBody"></tbody>
+          </table>
+        </section>
+
+        <section class="card">
+          <h2>Usługi</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Nadrzędna</th>
+                <th>Nazwa</th>
+                <th>Wpisy</th>
+              </tr>
+            </thead>
+            <tbody id="serviceBody"></tbody>
+          </table>
+        </section>
+      </div>
+    </div>
+
+    <p class="hint">Panel czyta dane prosto z tabel <code>entry</code>, <code>customer</code>, <code>service</code> oraz z CRM dla przychodu netto.</p>
   </div>
 
   <script>
     const statusEl = document.getElementById('status');
-    const timesheetBody = document.getElementById('timesheetBody');
-    const crmBody = document.getElementById('crmBody');
+    const entryBody = document.getElementById('entryBody');
+    const customerBody = document.getElementById('customerBody');
+    const serviceBody = document.getElementById('serviceBody');
     const reloadAllBtn = document.getElementById('reloadAll');
+    const reloadEntriesBtn = document.getElementById('reloadEntries');
 
     function setStatus(message, isError = false) {
       statusEl.textContent = message;
@@ -102,32 +128,40 @@
         .replaceAll("'", '&#39;');
     }
 
-    function renderTimesheets(rows) {
-      timesheetBody.innerHTML = rows.map((row) => `
+    function renderEntries(rows) {
+      entryBody.innerHTML = rows.map((row) => `
         <tr data-row-ref="${encodeURIComponent(row.row_ref)}">
-          <td>${escapeHtml(row.row_ref)}</td>
-          <td>${escapeHtml(row.prac_id)}</td>
+          <td>${escapeHtml(row.id)}</td>
+          <td><input class="wide" name="user_id" value="${escapeHtml(row.user_id)}" /></td>
           <td><input class="tiny" name="customer_id" type="number" min="1" value="${escapeHtml(row.customer_id)}" /></td>
-          <td><input class="medium" name="data" type="date" value="${escapeHtml(row.data)}" /></td>
-          <td><input class="tiny" name="czas_zadania_h" type="number" min="0" step="0.01" value="${escapeHtml(row.czas_zadania_h)}" /></td>
-          <td>${escapeHtml(row.rodzaj_czynnosci_id || '-')}</td>
-          <td>${escapeHtml(row.czynnosc_id || '-')}</td>
-          <td><button class="secondary" onclick="saveTimesheet(this)">Zapisz</button></td>
+          <td><input class="medium" name="day" type="date" value="${escapeHtml(row.day)}" /></td>
+          <td><input class="tiny" name="started_at" type="time" value="${escapeHtml((row.started_at || '').slice(0,5))}" /></td>
+          <td><input class="tiny" name="duration_hours" type="number" min="0" step="0.01" value="${escapeHtml(row.duration_hours)}" /></td>
+          <td><input class="wide" name="service_id" type="number" min="1" value="${escapeHtml(row.service_id)}" /></td>
+          <td><input class="tiny" name="state" value="${escapeHtml(row.state)}" /></td>
+          <td><button class="secondary" onclick="saveEntry(this)">Zapisz</button></td>
         </tr>
       `).join('');
     }
 
-    function renderCrm(rows) {
-      crmBody.innerHTML = rows.map((row) => `
-        <tr data-contract-id="${row.id}">
+    function renderCustomers(rows) {
+      customerBody.innerHTML = rows.map((row) => `
+        <tr>
           <td>${escapeHtml(row.id)}</td>
-          <td><input class="tiny" name="customer_id" type="number" min="1" value="${escapeHtml(row.customer_id)}" /></td>
-          <td><input class="medium" name="period_date" type="date" value="${escapeHtml(row.period_date)}" /></td>
-          <td><input class="tiny" name="revenue_gross" type="number" min="0" step="0.01" value="${escapeHtml(row.revenue_gross)}" /></td>
-          <td><input class="tiny" name="discount_pct" type="number" min="0" max="100" step="0.01" value="${escapeHtml(row.discount_pct)}" /></td>
-          <td>${escapeHtml(row.rodzaj_czynnosci_id || '-')}</td>
-          <td>${escapeHtml(row.czynnosc_id || '-')}</td>
-          <td><button class="secondary" onclick="saveContract(this)">Zapisz</button></td>
+          <td>${escapeHtml(row.name)}</td>
+          <td>${escapeHtml(row.entries_count)}</td>
+          <td>${escapeHtml(row.revenue_net ?? '-')}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderServices(rows) {
+      serviceBody.innerHTML = rows.map((row) => `
+        <tr>
+          <td>${escapeHtml(row.id)}</td>
+          <td>${escapeHtml(row.parent_id ?? '-')}</td>
+          <td>${escapeHtml(row.name)}</td>
+          <td>${escapeHtml(row.entries_count)}</td>
         </tr>
       `).join('');
     }
@@ -135,63 +169,60 @@
     async function loadAll() {
       setStatus('Ładowanie...');
       try {
-        const [timesheets, contracts] = await Promise.all([
-          fetchJson('/admin/timesheety?limit=80'),
-          fetchJson('/admin/crm-contracts?limit=80'),
+        const [entries, customers, services] = await Promise.all([
+          fetchJson('/admin/entries?limit=80'),
+          fetchJson('/admin/customers?limit=80'),
+          fetchJson('/admin/services?limit=80'),
         ]);
-        renderTimesheets(timesheets);
-        renderCrm(contracts);
-        setStatus(`Załadowano: timesheety ${timesheets.length}, crm ${contracts.length}`);
+        renderEntries(entries);
+        renderCustomers(customers);
+        renderServices(services);
+        setStatus(`Załadowano: entry ${entries.length}, klienci ${customers.length}, usługi ${services.length}`);
       } catch (err) {
         setStatus(`Błąd: ${err.message}`, true);
       }
     }
 
-    async function saveTimesheet(button) {
+    async function saveEntry(button) {
       const row = button.closest('tr');
       const rowRef = decodeURIComponent(row.dataset.rowRef);
       const payload = {
+        note: null,
+        user_id: row.querySelector('[name="user_id"]').value,
         customer_id: Number(row.querySelector('[name="customer_id"]').value),
-        data: row.querySelector('[name="data"]').value,
-        czas_zadania_h: Number(row.querySelector('[name="czas_zadania_h"]').value),
+        service_id: Number(row.querySelector('[name="service_id"]').value),
+        day: row.querySelector('[name="day"]').value,
+        started_at: row.querySelector('[name="started_at"]').value || null,
+        duration_hours: Number(row.querySelector('[name="duration_hours"]').value),
+        state: row.querySelector('[name="state"]').value,
+        updated_by: row.querySelector('[name="user_id"]').value,
+        impersonated_by: null,
+        manager_note: null,
       };
       try {
-        await fetchJson(`/admin/timesheety/${encodeURIComponent(rowRef)}`, {
+        await fetchJson(`/admin/entries/${encodeURIComponent(rowRef)}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
-        setStatus(`Zapisano timesheet ${rowRef}`);
+        setStatus(`Zapisano wpis ${rowRef}`);
       } catch (err) {
-        setStatus(`Błąd zapisu timesheet: ${err.message}`, true);
-      }
-    }
-
-    async function saveContract(button) {
-      const row = button.closest('tr');
-      const contractId = row.dataset.contractId;
-      const payload = {
-        customer_id: Number(row.querySelector('[name="customer_id"]').value),
-        period_date: row.querySelector('[name="period_date"]').value,
-        revenue_gross: Number(row.querySelector('[name="revenue_gross"]').value),
-        discount_pct: Number(row.querySelector('[name="discount_pct"]').value),
-      };
-      try {
-        await fetchJson(`/admin/crm-contracts/${contractId}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        setStatus(`Zapisano kontrakt ${contractId}`);
-      } catch (err) {
-        setStatus(`Błąd zapisu CRM: ${err.message}`, true);
+        setStatus(`Błąd zapisu entry: ${err.message}`, true);
       }
     }
 
     reloadAllBtn.addEventListener('click', loadAll);
+    reloadEntriesBtn.addEventListener('click', async () => {
+      try {
+        const entries = await fetchJson('/admin/entries?limit=80');
+        renderEntries(entries);
+        setStatus(`Odświeżono wpisy: ${entries.length}`);
+      } catch (err) {
+        setStatus(`Błąd: ${err.message}`, true);
+      }
+    });
     loadAll();
-    window.saveTimesheet = saveTimesheet;
-    window.saveContract = saveContract;
+    window.saveEntry = saveEntry;
   </script>
 </body>
 </html>

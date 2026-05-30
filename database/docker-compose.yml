@@ -14,7 +14,6 @@ services:
       # Mapujemy pliki CSV, aby baza mogła je odczytać
       - ./cennik.csv:/tmp/cennik.csv
       - ./t_prac.csv:/tmp/t_prac.csv
-      - ./timesheet.csv:/tmp/timesheet.csv
 
   backend:
     build:

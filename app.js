@@ -64,6 +64,11 @@ createApp({
         target_margin_pct: 20,
       },
 
+      utilizationDrill: {
+        userId: null,
+        userName: "",
+      },
+
       chartsLoaded: { operational: false, manager: false, executive: false },
     };
   },
@@ -275,6 +280,11 @@ createApp({
 
     projectionUnitsLabel() {
       return this.selectedService?.billing_model === "subscription" ? "Abonamenty / m-c" : "Jednostki / m-c";
+    },
+
+    utilizationDrillLabel() {
+      if (!this.utilizationDrill.userId) return "";
+      return this.utilizationDrill.userName || `Pracownik ${this.utilizationDrill.userId}`;
     },
   },
 
@@ -562,6 +572,7 @@ createApp({
         periodEnd: this.filters.periodEnd,
         contractStatus: this.filters.contractStatus,
       };
+      this.utilizationDrill = { userId: null, userName: "" };
       this.chartsLoaded = { operational: false, manager: false, executive: false };
       await this.loadCoreData();
       await this.loadViewCharts(this.currentView);
@@ -619,7 +630,6 @@ createApp({
       await this._renderBatch([
         { id: "op-chart-waterfall", req: this.fetchChart("/waterfall-profitability") },
         { id: "op-chart-bullet", req: this.fetchChart("/bullet-progress") },
-        { id: "op-chart-sunburst", req: this.fetchChart("/sunburst-utilization") },
       ]);
       await this.renderPlot("op-chart-sla", operationalDashboard.left);
       await this.renderPlot("op-chart-mix", operationalDashboard.right);
@@ -647,9 +657,42 @@ createApp({
     async _loadExecutiveCharts() {
       const execDashboard = await this.fetchChart("/dashboard-executive");
       const split = this.splitExecutiveDashboard(execDashboard);
+      await this.loadExecutiveUtilizationChart();
       await this.renderPlot("exec-chart-heatmap", split.heatmap);
       await this.renderPlot("exec-chart-treemap", split.treemap);
       if (this.selectedServiceId) await this.runProjection();
+    },
+
+    async loadExecutiveUtilizationChart() {
+      const params = this.utilizationDrill.userId ? { drill_user_id: this.utilizationDrill.userId } : {};
+      const figure = await this.fetchChart("/stacked-utilization", params);
+      await this.renderPlot("exec-chart-utilization", figure);
+      const el = document.getElementById("exec-chart-utilization");
+      if (!el || el.__utilizationClickBound || !el.on) return;
+      el.on("plotly_click", (event) => {
+        if (this.utilizationDrill.userId) return;
+        const point = event?.points?.[0];
+        const userId = point?.customdata?.[0];
+        const userName = point?.customdata?.[1] || point?.x;
+        if (userId != null) {
+          this.drillExecutiveUtilization(userId, userName);
+        }
+      });
+      el.__utilizationClickBound = true;
+    },
+
+    async drillExecutiveUtilization(userId, userName) {
+      this.utilizationDrill = {
+        userId: Number(userId),
+        userName: String(userName || `Pracownik ${userId}`),
+      };
+      await this.loadExecutiveUtilizationChart();
+    },
+
+    async resetExecutiveUtilizationDrill() {
+      if (!this.utilizationDrill.userId) return;
+      this.utilizationDrill = { userId: null, userName: "" };
+      await this.loadExecutiveUtilizationChart();
     },
 
     async refreshInflation() {
@@ -963,14 +1006,6 @@ createApp({
           </article>
         </div>
 
-        <!-- Sunburst -->
-        <div class="two-col-charts">
-          <article class="card panel chart-panel sunburst-full-width">
-            <h3>Struktura czasu: dział → pracownik → klient</h3>
-            <div id="op-chart-sunburst" class="plotly-container compact-plot"></div>
-          </article>
-        </div>
-
       </main>
 
 
@@ -1268,6 +1303,21 @@ createApp({
               </tbody>
             </table>
           </div>
+        </article>
+
+        <article class="card panel chart-panel exec-chart-panel exec-chart-utilization-panel">
+          <div class="chart-header-row">
+            <div>
+              <h3>{{ utilizationDrill.userId ? 'Szczegóły pracownika: ' + utilizationDrillLabel : 'Struktura czasu: pracownik → klient' }}</h3>
+              <p class="panel-desc">
+                {{ utilizationDrill.userId ? 'Drill-down do szczegółów usługi dla wybranego pracownika. Oddziały są wykluczone.' : 'Kliknij segment pracownika, aby zejść poziom niżej. Oddziały są wykluczone.' }}
+              </p>
+            </div>
+            <button v-if="utilizationDrill.userId" type="button" class="cta compact" @click="resetExecutiveUtilizationDrill">
+              Wróć do wszystkich pracowników
+            </button>
+          </div>
+          <div id="exec-chart-utilization" class="plotly-container exec-plot"></div>
         </article>
 
       </main>
