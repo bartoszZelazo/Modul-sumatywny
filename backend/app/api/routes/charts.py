@@ -42,6 +42,7 @@ def _labor_dataframe(
     start_date: date | None = None,
     end_date: date | None = None,
     customer_ids: list[int] | None = None,
+    branch: str | None = None,
 ) -> pd.DataFrame:
     labor_sql = text(
         """
@@ -79,6 +80,10 @@ def _labor_dataframe(
         return labor_df
     if customer_ids:
         labor_df = labor_df[labor_df["customer_id"].isin(customer_ids)]
+    if labor_df.empty:
+        return labor_df
+    if branch:
+        labor_df = labor_df[labor_df["dzial"] == branch]
     if labor_df.empty:
         return labor_df
 
@@ -370,15 +375,35 @@ def stacked_utilization(
     customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
+    branch: str | None = Query(default=None),
     drill_user_id: int | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> Response:
-    labor_df = _labor_dataframe(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
+    labor_df = _labor_dataframe(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids), branch)
     if labor_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych ewidencji czasu do wykresu wykorzystania.")
 
     fig = _stacked_utilization_figure(labor_df, drill_user_id)
     return Response(content=fig.to_json(), media_type="application/json")
+
+
+@router.get("/stacked-utilization-branches")
+def stacked_utilization_branches(
+    customer_id: int | None = Query(default=None),
+    customer_ids: str | None = Query(default=None),
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> JSONResponse:
+    labor_df = _labor_dataframe(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
+    branches = []
+    if not labor_df.empty:
+        branches = [
+            branch
+            for branch in sorted(labor_df["dzial"].dropna().astype(str).unique().tolist())
+            if branch.strip()
+        ]
+    return JSONResponse({"branches": branches})
 
 
 @router.get("/inflation-simulation")
@@ -598,9 +623,17 @@ def dashboard_operational(
     if labor_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych do dashboardu operacyjnego.")
 
-    billable_mask = ~labor_df["rodzaj_czynnosci_nazwa"].fillna("").str.contains("administracyjne", case=False)
+    service_name = labor_df["rodzaj_czynnosci_nazwa"].fillna("")
+    activity_name = labor_df["czynnosc_nazwa"].fillna("")
+    activity_id = labor_df["czynnosc_id"].astype(str).fillna("")
+    non_billable_mask = (
+        service_name.str.contains(r"admin|administrac", case=False, regex=True)
+        | activity_name.str.contains(r"admin|administrac", case=False, regex=True)
+        | activity_id.eq("2")
+    )
+    billable_mask = ~non_billable_mask
     billable_hours = float(labor_df.loc[billable_mask, "hours"].sum())
-    non_billable_hours = float(labor_df.loc[~billable_mask, "hours"].sum())
+    non_billable_hours = float(labor_df.loc[non_billable_mask, "hours"].sum())
     total_hours = max(float(labor_df["hours"].sum()), 1.0)
     utilization_rate = (billable_hours / total_hours) * 100.0
     sla_rate = min(99.0, 80.0 + utilization_rate * 0.18)
@@ -758,23 +791,22 @@ def dashboard_executive(
     if labor_df.empty or revenue_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych do dashboardu zarządczego.")
 
-    revenue_grouped = (
-        revenue_df.groupby(["customer_id", "rodzaj_czynnosci_id"], as_index=False)["revenue_net"]
-        .sum()
-        .fillna(0.0)
-    )
-    merged = labor_df.merge(
-        revenue_grouped,
-        on=["customer_id", "rodzaj_czynnosci_id"],
-        how="left",
-    ).fillna({"revenue_net": 0.0})
-    merged["profit"] = merged["revenue_net"] - merged["labor_cost"]
+    labor_df = labor_df.copy()
+    revenue_df = revenue_df.copy()
+    labor_df["service_label"] = labor_df["rodzaj_czynnosci_nazwa"].fillna(labor_df["rodzaj_czynnosci_id"]).astype(str)
 
-    heatmap_df = (
-        merged.assign(month=pd.to_datetime(merged["data"]).dt.to_period("M").dt.to_timestamp())
-        .groupby(["customer_id", "month"], as_index=False)["profit"]
+    labor_monthly = (
+        labor_df.assign(month=pd.to_datetime(labor_df["data"]).dt.to_period("M").dt.to_timestamp())
+        .groupby(["customer_id", "month"], as_index=False)["labor_cost"]
         .sum()
     )
+    revenue_monthly = (
+        revenue_df.assign(month=pd.to_datetime(revenue_df["period_date"]).dt.to_period("M").dt.to_timestamp())
+        .groupby(["customer_id", "month"], as_index=False)["revenue_net"]
+        .sum()
+    )
+    heatmap_df = labor_monthly.merge(revenue_monthly, on=["customer_id", "month"], how="outer").fillna(0.0)
+    heatmap_df["profit"] = heatmap_df["revenue_net"] - heatmap_df["labor_cost"]
     pivot = heatmap_df.pivot(index="customer_id", columns="month", values="profit").fillna(0.0)
     profit_values = pivot.values.astype(float)
     max_abs_profit = max(float(abs(profit_values.min())), float(abs(profit_values.max())), 1.0)
@@ -795,32 +827,66 @@ def dashboard_executive(
         yaxis="y",
     )
 
-    merged["service_label"] = merged["rodzaj_czynnosci_nazwa"].fillna(merged["rodzaj_czynnosci_id"]).astype(str)
-    merged["customer_label"] = merged["customer_id"].astype(str).map(lambda cid: f"Klient {cid}")
-    treemap_df = (
-        merged.groupby(["dzial", "service_label", "customer_label"], as_index=False)["profit"]
+    service_costs = (
+        labor_df.groupby(["customer_id", "dzial", "service_label"], as_index=False)["labor_cost"]
         .sum()
-        .rename(columns={"service_label": "service"})
     )
-    treemap_fig = px.treemap(
-        treemap_df,
-        path=["dzial", "service", "customer_label"],
-        values=treemap_df["profit"].clip(lower=0.01),
-        color="profit",
-        color_continuous_scale="Blues",
+    customer_revenue = revenue_df.groupby("customer_id", as_index=False)["revenue_net"].sum()
+    service_costs = service_costs.merge(customer_revenue, on="customer_id", how="left").fillna({"revenue_net": 0.0})
+    customer_labor_cost = service_costs.groupby("customer_id")["labor_cost"].transform("sum")
+    service_costs["allocated_revenue"] = service_costs["revenue_net"] * service_costs["labor_cost"] / customer_labor_cost.replace(0, pd.NA)
+    service_costs["allocated_revenue"] = service_costs["allocated_revenue"].fillna(0.0)
+    service_costs["profit"] = service_costs["allocated_revenue"] - service_costs["labor_cost"]
+    scatter_df = (
+        service_costs.groupby(["dzial", "service_label"], as_index=False)
+        .agg(
+            revenue_net=("allocated_revenue", "sum"),
+            labor_cost=("labor_cost", "sum"),
+            profit=("profit", "sum"),
+            customers=("customer_id", pd.Series.nunique),
+        )
+        .sort_values("profit", key=lambda col: col.abs(), ascending=False)
+        .head(50)
+        .copy()
     )
-    treemap_fig.update_traces(
-        hovertemplate="%{label}<br>Wynik (PLN): %{value:,.2f}<extra></extra>"
+    scatter_df["bubble_size"] = scatter_df["profit"].abs().clip(lower=1.0)
+    bubble_scale = max(float(scatter_df["bubble_size"].max()), 1.0)
+    scatter = go.Scatter(
+        x=scatter_df["revenue_net"].tolist(),
+        y=scatter_df["profit"].tolist(),
+        mode="markers",
+        customdata=scatter_df[["dzial", "service_label", "labor_cost", "customers"]].values.tolist(),
+        marker=dict(
+            size=(scatter_df["bubble_size"] / bubble_scale * 42 + 10).tolist(),
+            color=scatter_df["profit"].tolist(),
+            colorscale=[
+                [0.0, "#b42318"],
+                [0.5, "#fef3c7"],
+                [1.0, "#15803d"],
+            ],
+            cmin=float(scatter_df["profit"].min()) if not scatter_df.empty else -1.0,
+            cmax=float(scatter_df["profit"].max()) if not scatter_df.empty else 1.0,
+            showscale=True,
+            colorbar={"title": "Zysk (PLN)"},
+            line=dict(color="rgba(34, 0, 75, 0.25)", width=1),
+            opacity=0.82,
+        ),
+        hovertemplate=(
+            "<b>%{customdata[1]}</b><br>"
+            "Dział: %{customdata[0]}<br>"
+            "Przychód netto: %{x:,.2f} PLN<br>"
+            "Zysk: %{y:,.2f} PLN<br>"
+            "Koszt robocizny: %{customdata[2]:,.2f} PLN<br>"
+            "Liczba klientów: %{customdata[3]}<extra></extra>"
+        ),
     )
-    treemap = treemap_fig.data[0]
-    treemap.domain = {"x": [0.52, 1.0], "y": [0.0, 1.0]}
 
     fig = go.Figure()
     fig.add_trace(heatmap)
-    fig.add_trace(treemap)
+    fig.add_trace(scatter)
     fig.update_layout(
         template="plotly_white",
-        title="Dashboard zarządczy: heatmapa rentowności i udział usług w zysku",
+        title="Dashboard zarządczy: heatmapa rentowności i scatter zysku wg usług",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),

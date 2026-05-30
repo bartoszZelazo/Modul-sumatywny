@@ -7,6 +7,7 @@ createApp({
       chartsApiBaseUrl: "http://localhost:8001/api/charts",
 
       currentView: "operational",
+      filtersBarVisible: true,
 
       loading: false,
       error: "",
@@ -68,6 +69,8 @@ createApp({
         userId: null,
         userName: "",
       },
+      utilizationBranch: "",
+      utilizationBranches: [],
 
       chartsLoaded: { operational: false, manager: false, executive: false },
     };
@@ -450,7 +453,7 @@ createApp({
       };
 
       const heatmapTrace = parsed?.data?.find((trace) => trace?.type === "heatmap") || parsed?.data?.[0];
-      const treemapTrace = parsed?.data?.find((trace) => trace?.type === "treemap") || parsed?.data?.[1];
+      const scatterTrace = parsed?.data?.find((trace) => trace?.type === "scatter") || parsed?.data?.[1];
 
       const heatmapCopy = heatmapTrace ? { ...heatmapTrace } : null;
       if (heatmapCopy) {
@@ -458,11 +461,10 @@ createApp({
         delete heatmapCopy.yaxis;
       }
 
-      const treemapCopy = treemapTrace ? { ...treemapTrace } : null;
-      if (treemapCopy) {
-        delete treemapCopy.xaxis;
-        delete treemapCopy.yaxis;
-        treemapCopy.domain = { x: [0, 1], y: [0, 1] };
+      const scatterCopy = scatterTrace ? { ...scatterTrace } : null;
+      if (scatterCopy) {
+        delete scatterCopy.xaxis;
+        delete scatterCopy.yaxis;
       }
 
       const heatmapLayout = {
@@ -470,13 +472,25 @@ createApp({
         xaxis: normalizeAxis(rawLayout.xaxis, "y"),
         yaxis: normalizeAxis(rawLayout.yaxis, "x"),
       };
-      const treemapLayout = { ...commonLayout };
-      delete treemapLayout.xaxis;
-      delete treemapLayout.yaxis;
+      const scatterLayout = {
+        ...commonLayout,
+        hovermode: "closest",
+        xaxis: {
+          title: { text: "Przychód netto", standoff: 12 },
+          automargin: true,
+          zeroline: false,
+        },
+        yaxis: {
+          title: { text: "Zysk", standoff: 12 },
+          automargin: true,
+          zeroline: true,
+          zerolinecolor: "rgba(100, 116, 139, 0.35)",
+        },
+      };
 
       return {
         heatmap: { data: heatmapCopy ? [heatmapCopy] : [], layout: heatmapLayout },
-        treemap: { data: treemapCopy ? [treemapCopy] : [], layout: treemapLayout },
+        scatter: { data: scatterCopy ? [scatterCopy] : [], layout: scatterLayout },
       };
     },
     buildChartUrl(path, extra = {}) {
@@ -498,7 +512,20 @@ createApp({
     // Dropdown multi-select klientów
     toggleClientDropdown() {
       this.clientDropdownOpen = !this.clientDropdownOpen;
-      if (!this.clientDropdownOpen) this.clientSearch = "";
+      this.$nextTick(() => {
+        if (this.clientDropdownOpen) {
+          const el = document.querySelector('.multiselect-search-input');
+          if (el) el.focus();
+        } else {
+          this.clientSearch = "";
+        }
+      });
+    },
+    toggleFiltersBar() {
+      this.filtersBarVisible = !this.filtersBarVisible;
+      if (!this.filtersBarVisible) {
+        this.closeClientDropdown();
+      }
     },
     closeClientDropdown() {
       this.clientDropdownOpen = false;
@@ -657,14 +684,26 @@ createApp({
     async _loadExecutiveCharts() {
       const execDashboard = await this.fetchChart("/dashboard-executive");
       const split = this.splitExecutiveDashboard(execDashboard);
+      await this.loadExecutiveUtilizationBranches();
       await this.loadExecutiveUtilizationChart();
       await this.renderPlot("exec-chart-heatmap", split.heatmap);
-      await this.renderPlot("exec-chart-treemap", split.treemap);
+      await this.renderPlot("exec-chart-scatter", split.scatter);
       if (this.selectedServiceId) await this.runProjection();
     },
 
+    async loadExecutiveUtilizationBranches() {
+      const figure = await this.fetchJson(this.buildChartUrl("/stacked-utilization-branches"));
+      this.utilizationBranches = figure.branches || [];
+      if (this.utilizationBranch && !this.utilizationBranches.includes(this.utilizationBranch)) {
+        this.utilizationBranch = "";
+        this.utilizationDrill = { userId: null, userName: "" };
+      }
+    },
+
     async loadExecutiveUtilizationChart() {
-      const params = this.utilizationDrill.userId ? { drill_user_id: this.utilizationDrill.userId } : {};
+      const params = {};
+      if (this.utilizationDrill.userId) params.drill_user_id = this.utilizationDrill.userId;
+      if (this.utilizationBranch) params.branch = this.utilizationBranch;
       const figure = await this.fetchChart("/stacked-utilization", params);
       await this.renderPlot("exec-chart-utilization", figure);
       const el = document.getElementById("exec-chart-utilization");
@@ -686,6 +725,11 @@ createApp({
         userId: Number(userId),
         userName: String(userName || `Pracownik ${userId}`),
       };
+      await this.loadExecutiveUtilizationChart();
+    },
+
+    async changeExecutiveUtilizationBranch() {
+      this.utilizationDrill = { userId: null, userName: "" };
       await this.loadExecutiveUtilizationChart();
     },
 
@@ -795,6 +839,16 @@ createApp({
             <span class="brand-mark"></span>
             <span>Moduł Rentowności</span>
           </div>
+          <button
+            type="button"
+            class="filters-toggle-btn"
+            :class="{ active: filtersBarVisible }"
+            @click="toggleFiltersBar"
+            :aria-expanded="filtersBarVisible"
+            aria-controls="global-filters-bar"
+          >
+            {{ filtersBarVisible ? 'Ukryj filtry' : 'Pokaż filtry' }}
+          </button>
           <nav class="view-nav">
             <button :class="['view-tab', { active: currentView === 'operational' }]" @click="switchView('operational')">
              Operacyjny
@@ -810,7 +864,7 @@ createApp({
       </header>
 
       <!-- PASEK FILTRÓW - okres i klient, widoczny na wszystkich widokach -->
-      <div class="filter-bar">
+      <div id="global-filters-bar" class="filter-bar" :class="{ collapsed: !filtersBarVisible }">
         <div class="filter-bar-inner">
           <div class="filter-group">
             <label class="filter-label">Okres od</label>
@@ -1196,16 +1250,16 @@ createApp({
           </article>
         </div>
 
-        <div class="two-col-charts">
+        <div class="exec-stacked-charts">
           <article class="card panel chart-panel exec-chart-panel">
             <h3>Heatmapa rentowności portfela</h3>
             <p class="panel-desc">Zysk i strata per klient i miesiąc.</p>
             <div id="exec-chart-heatmap" class="plotly-container exec-plot"></div>
           </article>
           <article class="card panel chart-panel exec-chart-panel">
-            <h3>Struktura zysku wg usług</h3>
-            <p class="panel-desc">Udział usług w zysku.</p>
-            <div id="exec-chart-treemap" class="plotly-container exec-plot"></div>
+            <h3>Scatter plot punktowy zysku wg usług</h3>
+            <p class="panel-desc">Każdy punkt pokazuje przychód netto i zysk dla usługi, a kolor koduje wynik.</p>
+            <div id="exec-chart-scatter" class="plotly-container exec-plot"></div>
           </article>
         </div>
 
@@ -1310,12 +1364,28 @@ createApp({
             <div>
               <h3>{{ utilizationDrill.userId ? 'Szczegóły pracownika: ' + utilizationDrillLabel : 'Struktura czasu: pracownik → klient' }}</h3>
               <p class="panel-desc">
-                {{ utilizationDrill.userId ? 'Drill-down do szczegółów usługi dla wybranego pracownika. Oddziały są wykluczone.' : 'Kliknij segment pracownika, aby zejść poziom niżej. Oddziały są wykluczone.' }}
+                {{ utilizationDrill.userId ? 'Drill-down do szczegółów usługi dla wybranego pracownika.' : 'Kliknij segment pracownika, aby zejść poziom niżej.' }}
+                {{ utilizationBranch ? ' Wybrany oddział: ' + utilizationBranch + '.' : ' Oddział możesz wybrać z filtra po prawej.' }}
               </p>
             </div>
-            <button v-if="utilizationDrill.userId" type="button" class="cta compact" @click="resetExecutiveUtilizationDrill">
-              Wróć do wszystkich pracowników
-            </button>
+            <div class="utilization-controls">
+              <div class="utilization-branch-field">
+                <label class="input-label">Oddział pracownika</label>
+                <div class="select-wrap utilization-branch-select">
+                  <select
+                    class="select compact"
+                    v-model="utilizationBranch"
+                    @change="changeExecutiveUtilizationBranch"
+                  >
+                    <option value="">Wszystkie oddziały</option>
+                    <option v-for="branch in utilizationBranches" :key="branch" :value="branch">{{ branch }}</option>
+                  </select>
+                </div>
+              </div>
+              <button v-if="utilizationDrill.userId" type="button" class="cta compact" @click="resetExecutiveUtilizationDrill">
+                Wróć do wszystkich pracowników
+              </button>
+            </div>
           </div>
           <div id="exec-chart-utilization" class="plotly-container exec-plot"></div>
         </article>

@@ -56,7 +56,38 @@ input {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 24px;
+}
+
+.filters-toggle-btn {
+    height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #ff8f33, #ff6a1a);
+    color: white;
+    font-weight: 800;
+    font-size: 0.92rem;
+    cursor: pointer;
+    box-shadow: 0 10px 24px rgba(255, 106, 26, 0.28);
+    transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+    white-space: nowrap;
+}
+
+.filters-toggle-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 12px 28px rgba(255, 106, 26, 0.34);
+    filter: brightness(1.02);
+}
+
+.filters-toggle-btn.active {
+    background: linear-gradient(135deg, #ffb15c, #ff7a24);
+}
+
+.filters-toggle-btn:focus-visible {
+    outline: 3px solid rgba(255, 164, 84, 0.45);
+    outline-offset: 2px;
 }
 
 .brand {
@@ -1734,6 +1765,22 @@ input {
     position: sticky;
     top: 68px;
     z-index: 15;
+    /* allow dropdowns to overflow the filter bar */
+    overflow: visible;
+    max-height: 180px;
+    opacity: 1;
+    transform: translateY(0);
+    transition: max-height 0.28s ease, opacity 0.2s ease, transform 0.28s ease, box-shadow 0.2s ease,
+        border-color 0.2s ease;
+}
+
+.filter-bar.collapsed {
+    max-height: 0;
+    opacity: 0;
+    transform: translateY(-8px);
+    box-shadow: none;
+    border-bottom-color: transparent;
+    pointer-events: none;
 }
 
 .filter-bar-inner {
@@ -2004,6 +2051,13 @@ input {
     width: 100%;
 }
 
+.exec-stacked-charts {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+    width: 100%;
+}
+
 .operational-dashboard-grid {
     display: grid;
     grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.45fr);
@@ -2257,6 +2311,26 @@ input {
     margin: 0 0 4px;
 }
 
+.utilization-controls {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-left: auto;
+}
+
+.utilization-branch-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 240px;
+}
+
+.utilization-branch-select {
+    width: 100%;
+}
+
 .operational-dashboard-grid .chart-header-row {
     flex-wrap: nowrap;
 }
@@ -2337,8 +2411,28 @@ input {
 }
 
 @media (max-width: 720px) {
+    .header-inner {
+        padding: 14px 18px;
+    }
+
+    .filters-toggle-btn {
+        order: 3;
+        width: 100%;
+    }
+
     .filter-bar-inner {
         padding: 10px 18px;
+    }
+
+    .utilization-controls {
+        width: 100%;
+        justify-content: flex-start;
+        margin-left: 0;
+    }
+
+    .utilization-branch-field {
+        width: 100%;
+        min-width: 0;
     }
 
     .view-section {
