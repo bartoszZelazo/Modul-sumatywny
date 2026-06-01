@@ -231,7 +231,11 @@ def waterfall_profitability(
     return Response(content=fig.to_json(), media_type="application/json")
 
 
-def _stacked_utilization_figure(labor_df: pd.DataFrame, drill_user_id: int | None = None) -> go.Figure:
+def _stacked_utilization_figure(
+    labor_df: pd.DataFrame,
+    drill_user_id: int | None = None,
+    sort_by: str = "hours_desc",
+) -> go.Figure:
     palette = px.colors.qualitative.Plotly
 
     if drill_user_id is None:
@@ -239,28 +243,46 @@ def _stacked_utilization_figure(labor_df: pd.DataFrame, drill_user_id: int | Non
         if utilization_df.empty:
             raise HTTPException(status_code=404, detail="Brak danych ewidencji czasu do wykresu wykorzystania.")
 
-        top_workers = (
-            utilization_df.groupby(["prac_id", "pracownik"], as_index=False)["hours"]
-            .sum()
-            .sort_values("hours", ascending=False)
-            .head(12)
+        worker_stats = utilization_df.groupby(["prac_id", "pracownik"], as_index=False).agg(
+            hours=("hours", "sum"),
+            client_count=("customer_id", "nunique"),
         )
+        top_client = (
+            utilization_df.groupby(["prac_id", "customer_id"], as_index=False)["hours"]
+            .sum()
+            .sort_values(["prac_id", "hours"], ascending=[True, False])
+            .drop_duplicates("prac_id")
+            .rename(columns={"hours": "top_client_hours"})
+        )
+        worker_stats = worker_stats.merge(top_client[["prac_id", "top_client_hours"]], on="prac_id", how="left")
+        worker_stats["top_client_share"] = (worker_stats["top_client_hours"] / worker_stats["hours"]).fillna(0.0)
+        cost_per_worker = labor_df.groupby("prac_id", as_index=False)["labor_cost"].sum().rename(columns={"labor_cost": "cost"})
+        worker_stats = worker_stats.merge(cost_per_worker, on="prac_id", how="left")
+        dzial_per_worker = labor_df.drop_duplicates("prac_id")[["prac_id", "dzial"]]
+        worker_stats = worker_stats.merge(dzial_per_worker, on="prac_id", how="left").fillna({"cost": 0.0, "dzial": ""})
+
+        sort_map = {
+            "hours_desc": (["hours"], [False]),
+            "hours_asc": (["hours"], [True]),
+            "name_asc": (["pracownik"], [True]),
+            "name_desc": (["pracownik"], [False]),
+            "clients_desc": (["client_count", "hours"], [False, False]),
+            "clients_asc": (["client_count", "hours"], [True, False]),
+            "concentration_desc": (["top_client_share", "hours"], [False, False]),
+            "cost_desc": (["cost"], [False]),
+            "cost_asc": (["cost"], [True]),
+            "dzial_name": (["dzial", "pracownik"], [True, True]),
+        }
+        cols, asc = sort_map.get(sort_by, sort_map["hours_desc"])
+        worker_stats = worker_stats.sort_values(cols, ascending=asc).head(50)
+        top_workers = worker_stats[["prac_id", "pracownik", "hours"]]
+
         utilization_df = utilization_df[utilization_df["prac_id"].isin(top_workers["prac_id"])].copy()
         utilization_df["worker_label"] = pd.Categorical(
             utilization_df["pracownik"], categories=top_workers["pracownik"].tolist(), ordered=True
         )
 
-        top_clients = (
-            utilization_df.groupby(["customer_id", "klient"], as_index=False)["hours"]
-            .sum()
-            .sort_values("hours", ascending=False)
-            .head(8)
-        )
-        top_client_ids = top_clients["customer_id"].tolist()
-        utilization_df["segment_label"] = utilization_df.apply(
-            lambda row: row["klient"] if row["customer_id"] in top_client_ids else "Pozostali klienci",
-            axis=1,
-        )
+        utilization_df["segment_label"] = utilization_df["klient"]
 
         utilization_df["worker_display"] = utilization_df.apply(
             lambda row: f"{row['pracownik']} ({int(row['prac_id'])})",
@@ -271,7 +293,6 @@ def _stacked_utilization_figure(labor_df: pd.DataFrame, drill_user_id: int | Non
         y_labels = top_workers.apply(lambda row: f"{row['pracownik']} ({int(row['prac_id'])})", axis=1).tolist()
         y_field = "worker_label"
         id_field = "prac_id"
-        title = "Struktura czasu: pracownik → klient"
         subtitle = " "
         x_axis_title = "Godziny"
         y_axis_title = "Pracownik"
@@ -292,17 +313,7 @@ def _stacked_utilization_figure(labor_df: pd.DataFrame, drill_user_id: int | Non
         top_service_ids = top_services["czynnosc_id"].tolist()
         detail_df = detail_df[detail_df["czynnosc_id"].isin(top_service_ids)].copy()
 
-        top_clients = (
-            detail_df.groupby(["customer_id", "klient"], as_index=False)["hours"]
-            .sum()
-            .sort_values("hours", ascending=False)
-            .head(8)
-        )
-        top_client_ids = top_clients["customer_id"].tolist()
-        detail_df["segment_label"] = detail_df.apply(
-            lambda row: row["klient"] if row["customer_id"] in top_client_ids else "Pozostali klienci",
-            axis=1,
-        )
+        detail_df["segment_label"] = detail_df["klient"]
 
         detail_df["service_display"] = detail_df["service_label"].astype(str)
 
@@ -310,8 +321,6 @@ def _stacked_utilization_figure(labor_df: pd.DataFrame, drill_user_id: int | Non
         y_labels = top_services["service_label"].tolist()
         y_field = "service_label"
         id_field = "czynnosc_id"
-        employee_name = str(detail_df["pracownik"].dropna().iloc[0]) if detail_df["pracownik"].notna().any() else f"Pracownik {drill_user_id}"
-        title = f"Struktura czasu: {employee_name}"
         subtitle = "Szczegół usług dla wybranego pracownika, bez podziału na oddziały."
         x_axis_title = "Godziny"
         y_axis_title = "Usługa"
@@ -336,12 +345,11 @@ def _stacked_utilization_figure(labor_df: pd.DataFrame, drill_user_id: int | Non
             )
         )
 
-    height = max(900, 70 * len(y_labels) + 220)
+    height = max(420, 32 * len(y_labels) + 140)
 
     fig.update_layout(
         template="plotly_white",
         barmode="stack",
-        title=title,
         xaxis_title=x_axis_title,
         yaxis_title=y_axis_title,
         legend_title_text="Klient",
@@ -349,7 +357,7 @@ def _stacked_utilization_figure(labor_df: pd.DataFrame, drill_user_id: int | Non
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),
         height=height,
-        margin=dict(l=30, r=30, t=90, b=80),
+        margin=dict(l=30, r=30, t=30, b=60),
         xaxis=dict(automargin=True),
         yaxis=dict(automargin=True, categoryorder="array", categoryarray=y_labels),
         bargap=0.18,
@@ -377,13 +385,14 @@ def stacked_utilization(
     end_date: date | None = Query(default=None),
     branch: str | None = Query(default=None),
     drill_user_id: int | None = Query(default=None),
+    sort_by: str = Query(default="hours_desc"),
     db: Session = Depends(get_db),
 ) -> Response:
     labor_df = _labor_dataframe(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids), branch)
     if labor_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych ewidencji czasu do wykresu wykorzystania.")
 
-    fig = _stacked_utilization_figure(labor_df, drill_user_id)
+    fig = _stacked_utilization_figure(labor_df, drill_user_id, sort_by)
     return Response(content=fig.to_json(), media_type="application/json")
 
 

@@ -1971,13 +1971,15 @@ input {
     grid-column: 1 / -1;
     display: flex;
     flex-direction: column;
-    min-height: 1160px;
+    min-height: 560px;
 }
 
 .exec-chart-utilization-panel .plotly-container.exec-plot {
     flex: 1;
     min-height: 0;
     height: 100%;
+    max-height: 70vh;
+    overflow-y: auto;
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -2337,13 +2339,15 @@ input {
 
 .chart-header-row h3 {
     margin: 0 0 4px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 .utilization-controls {
     display: flex;
     align-items: flex-end;
     justify-content: flex-end;
-    gap: 12px;
+    gap: 8px;
     flex-wrap: wrap;
     margin-left: auto;
 }
@@ -2351,12 +2355,29 @@ input {
 .utilization-branch-field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    min-width: 240px;
+    gap: 2px;
+    min-width: 0;
+    max-width: 220px;
+}
+
+.utilization-branch-field .input-label {
+    font-size: 11px;
+    line-height: 1.2;
 }
 
 .utilization-branch-select {
     width: 100%;
+}
+
+.utilization-branch-select .select.compact {
+    padding: 4px 24px 4px 8px;
+    font-size: 12px;
+    height: auto;
+    max-width: 220px;
+}
+
+.utilization-branch-select .select.compact option {
+    white-space: normal;
 }
 
 .operational-dashboard-grid .chart-header-row {

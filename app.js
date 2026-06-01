@@ -71,6 +71,19 @@ createApp({
       },
       utilizationBranch: "",
       utilizationBranches: [],
+      utilizationSort: "hours_desc",
+      utilizationSortOptions: [
+        { value: "hours_desc", label: "Suma godzin ↓" },
+        { value: "hours_asc", label: "Suma godzin ↑" },
+        { value: "name_asc", label: "Alfabetycznie A→Z" },
+        { value: "name_desc", label: "Alfabetycznie Z→A" },
+        { value: "clients_desc", label: "Liczba klientów ↓" },
+        { value: "clients_asc", label: "Liczba klientów ↑" },
+        { value: "concentration_desc", label: "Koncentracja na top klient ↓" },
+        { value: "cost_desc", label: "Koszt pracy ↓" },
+        { value: "cost_asc", label: "Koszt pracy ↑" },
+        { value: "dzial_name", label: "Dział + nazwisko" },
+      ],
 
       chartsLoaded: { operational: false, manager: false, executive: false },
     };
@@ -704,6 +717,7 @@ createApp({
       const params = {};
       if (this.utilizationDrill.userId) params.drill_user_id = this.utilizationDrill.userId;
       if (this.utilizationBranch) params.branch = this.utilizationBranch;
+      if (this.utilizationSort) params.sort_by = this.utilizationSort;
       const figure = await this.fetchChart("/stacked-utilization", params);
       await this.renderPlot("exec-chart-utilization", figure);
       const el = document.getElementById("exec-chart-utilization");
@@ -730,6 +744,10 @@ createApp({
 
     async changeExecutiveUtilizationBranch() {
       this.utilizationDrill = { userId: null, userName: "" };
+      await this.loadExecutiveUtilizationChart();
+    },
+
+    async changeExecutiveUtilizationSort() {
       await this.loadExecutiveUtilizationChart();
     },
 
@@ -1379,6 +1397,18 @@ createApp({
                   >
                     <option value="">Wszystkie oddziały</option>
                     <option v-for="branch in utilizationBranches" :key="branch" :value="branch">{{ branch }}</option>
+                  </select>
+                </div>
+              </div>
+              <div class="utilization-branch-field" v-if="!utilizationDrill.userId">
+                <label class="input-label">Sortuj wg</label>
+                <div class="select-wrap utilization-branch-select">
+                  <select
+                    class="select compact"
+                    v-model="utilizationSort"
+                    @change="changeExecutiveUtilizationSort"
+                  >
+                    <option v-for="opt in utilizationSortOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
                   </select>
                 </div>
               </div>
