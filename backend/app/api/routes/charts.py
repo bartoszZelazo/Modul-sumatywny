@@ -243,55 +243,68 @@ def _stacked_utilization_figure(
         if utilization_df.empty:
             raise HTTPException(status_code=404, detail="Brak danych ewidencji czasu do wykresu wykorzystania.")
 
+        # --- budowanie metryk per pracownik ---
         worker_stats = utilization_df.groupby(["prac_id", "pracownik"], as_index=False).agg(
             hours=("hours", "sum"),
             client_count=("customer_id", "nunique"),
         )
-        top_client = (
-            utilization_df.groupby(["prac_id", "customer_id"], as_index=False)["hours"]
-            .sum()
-            .sort_values(["prac_id", "hours"], ascending=[True, False])
-            .drop_duplicates("prac_id")
+        top_client_hours = (
+            utilization_df.groupby(["prac_id", "customer_id"], as_index=False)["hours"].sum()
+            .sort_values("hours", ascending=False)
+            .drop_duplicates("prac_id")[["prac_id", "hours"]]
             .rename(columns={"hours": "top_client_hours"})
         )
-        worker_stats = worker_stats.merge(top_client[["prac_id", "top_client_hours"]], on="prac_id", how="left")
+        worker_stats = worker_stats.merge(top_client_hours, on="prac_id", how="left")
         worker_stats["top_client_share"] = (worker_stats["top_client_hours"] / worker_stats["hours"]).fillna(0.0)
-        cost_per_worker = labor_df.groupby("prac_id", as_index=False)["labor_cost"].sum().rename(columns={"labor_cost": "cost"})
+        cost_per_worker = (
+            labor_df.groupby("prac_id", as_index=False)["labor_cost"].sum()
+            .rename(columns={"labor_cost": "cost"})
+        )
         worker_stats = worker_stats.merge(cost_per_worker, on="prac_id", how="left")
-        dzial_per_worker = labor_df.drop_duplicates("prac_id")[["prac_id", "dzial"]]
-        worker_stats = worker_stats.merge(dzial_per_worker, on="prac_id", how="left").fillna({"cost": 0.0, "dzial": ""})
+        dzial_per_worker = (
+            labor_df.sort_values("hours", ascending=False)
+            .drop_duplicates("prac_id")[["prac_id", "dzial"]]
+        )
+        worker_stats = worker_stats.merge(dzial_per_worker, on="prac_id", how="left")
+        worker_stats = worker_stats.fillna({"cost": 0.0, "dzial": "", "top_client_hours": 0.0})
 
+        _pl = str.maketrans("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ", "acelnoszzACELNOSZZ")
+        worker_stats["pracownik_sort"] = worker_stats["pracownik"].str.translate(_pl).str.lower()
+        worker_stats["dzial_sort"] = worker_stats["dzial"].str.translate(_pl).str.lower()
+
+        # --- sortowanie ---
         sort_map = {
-            "hours_desc": (["hours"], [False]),
-            "hours_asc": (["hours"], [True]),
-            "name_asc": (["pracownik"], [True]),
-            "name_desc": (["pracownik"], [False]),
-            "clients_desc": (["client_count", "hours"], [False, False]),
-            "clients_asc": (["client_count", "hours"], [True, False]),
-            "concentration_desc": (["top_client_share", "hours"], [False, False]),
-            "cost_desc": (["cost"], [False]),
-            "cost_asc": (["cost"], [True]),
-            "dzial_name": (["dzial", "pracownik"], [True, True]),
+            "hours_desc":         (["hours"],                          [False]),
+            "hours_asc":          (["hours"],                          [True]),
+            "name_asc":           (["pracownik_sort"],                 [True]),
+            "name_desc":          (["pracownik_sort"],                 [False]),
+            "clients_desc":       (["client_count", "hours"],          [False, False]),
+            "clients_asc":        (["client_count", "hours"],          [True,  True]),
+            "cost_desc":          (["cost"],                           [False]),
+            "cost_asc":           (["cost"],                           [True]),
+            "dzial_name":         (["dzial_sort", "pracownik_sort"],   [True,  True]),
         }
         cols, asc = sort_map.get(sort_by, sort_map["hours_desc"])
-        worker_stats = worker_stats.sort_values(cols, ascending=asc).head(50)
-        top_workers = worker_stats[["prac_id", "pracownik", "hours"]]
+        sorted_workers = worker_stats.sort_values(cols, ascending=asc).reset_index(drop=True)
 
-        utilization_df = utilization_df[utilization_df["prac_id"].isin(top_workers["prac_id"])].copy()
-        utilization_df["worker_label"] = pd.Categorical(
-            utilization_df["pracownik"], categories=top_workers["pracownik"].tolist(), ordered=True
+        # Plotly horizontal bar: categoryarray[0] = dół wykresu, ostatni = góra.
+        # Żeby TOP sortowania był na górze, odwracamy listę przy przekazywaniu do yaxis.
+        display_order = sorted_workers.apply(
+            lambda r: f"{r['pracownik']} ({int(r['prac_id'])})", axis=1
+        ).tolist()
+
+        prac_ids_ordered = sorted_workers["prac_id"].tolist()
+        utilization_df = utilization_df[utilization_df["prac_id"].isin(prac_ids_ordered)].copy()
+        utilization_df["worker_display"] = (
+            utilization_df["pracownik"] + " (" + utilization_df["prac_id"].astype(int).astype(str) + ")"
         )
-
         utilization_df["segment_label"] = utilization_df["klient"]
 
-        utilization_df["worker_display"] = utilization_df.apply(
-            lambda row: f"{row['pracownik']} ({int(row['prac_id'])})",
-            axis=1,
-        )
+        stacked_df = utilization_df.groupby(["prac_id", "worker_display", "segment_label"], as_index=False)["hours"].sum()
 
-        stacked_df = utilization_df.groupby(["prac_id", "pracownik", "worker_display", "segment_label"], as_index=False)["hours"].sum()
-        y_labels = top_workers.apply(lambda row: f"{row['pracownik']} ({int(row['prac_id'])})", axis=1).tolist()
-        y_field = "worker_label"
+        # y_labels w kolejności dla słownika lookup; categoryarray odwrócone (TOP sortowania = góra wykresu)
+        y_labels = display_order
+        y_axis_order = list(reversed(display_order))
         id_field = "prac_id"
         subtitle = " "
         x_axis_title = "Godziny"
@@ -325,11 +338,11 @@ def _stacked_utilization_figure(
         x_axis_title = "Godziny"
         y_axis_title = "Usługa"
 
+    display_field = "worker_display" if drill_user_id is None else "service_display"
     segment_labels = list(dict.fromkeys(stacked_df["segment_label"].tolist()))
     fig = go.Figure()
     for index, segment_label in enumerate(segment_labels):
         segment_df = stacked_df[stacked_df["segment_label"] == segment_label].copy()
-        display_field = "worker_display" if drill_user_id is None else "service_display"
         x_lookup = segment_df.set_index(display_field)["hours"].to_dict()
         id_lookup = segment_df.drop_duplicates(subset=[display_field]).set_index(display_field)[id_field].to_dict()
         customdata = [[id_lookup.get(label), label, segment_label] for label in y_labels]
@@ -341,7 +354,7 @@ def _stacked_utilization_figure(
                 name=str(segment_label),
                 marker_color=palette[index % len(palette)],
                 customdata=customdata,
-                hovertemplate="<b>%{y}</b><br>Segment: %{customdata[2]}<br>Godziny: %{x:.2f} h<extra></extra>",
+                hovertemplate="<b>%{y}</b><br>Klient: %{customdata[2]}<br>Godziny: %{x:.2f} h<extra></extra>",
             )
         )
 
@@ -359,7 +372,7 @@ def _stacked_utilization_figure(
         height=height,
         margin=dict(l=30, r=30, t=30, b=60),
         xaxis=dict(automargin=True),
-        yaxis=dict(automargin=True, categoryorder="array", categoryarray=y_labels),
+        yaxis=dict(automargin=True, categoryorder="array", categoryarray=y_axis_order if drill_user_id is None else list(reversed(y_labels))),
         bargap=0.18,
         annotations=[
             dict(

@@ -1,5 +1,6 @@
 -- Ustawienie formatu daty na polski (dzień.miesiąc.rok)
 SET datestyle = 'DMY';
+CREATE EXTENSION IF NOT EXISTS unaccent;
 
 -- 1. Tabela Cennik
 CREATE TABLE cennik (
@@ -151,6 +152,49 @@ WITH branch_defs AS (
         (3005, 'Poznań Grunwald', 2),
         (3006, 'Katowice Śródmieście', 3)
     ) AS t(id_jedn, jednostka, manager_seed)
+),
+names(nr, imie, nazwisko) AS (
+    VALUES
+     (1,'Anna','Nowak'),            (2,'Marek','Kowalski'),       (3,'Katarzyna','Wiśniewska'),
+     (4,'Piotr','Wójcik'),          (5,'Agnieszka','Kamińska'),   (6,'Tomasz','Lewandowski'),
+     (7,'Julia','Zielińska'),       (8,'Paweł','Szymański'),      (9,'Monika','Dąbrowska'),
+    (10,'Łukasz','Kozłowski'),      (11,'Ewa','Jankowska'),       (12,'Robert','Mazur'),
+    (13,'Magdalena','Wojciechowska'),(14,'Jakub','Kwiatkowski'),  (15,'Joanna','Krawczyk'),
+    (16,'Michał','Piotrowski'),     (17,'Marta','Grabowska'),     (18,'Grzegorz','Nowakowski'),
+    (19,'Karolina','Pawlak'),       (20,'Krzysztof','Michalski'), (21,'Beata','Zając'),
+    (22,'Dariusz','Jabłoński'),     (23,'Patrycja','Wróbel'),     (24,'Rafał','Stępień'),
+    (25,'Natalia','Dudek'),         (26,'Sławomir','Adamski'),    (27,'Aleksandra','Baran'),
+    (28,'Bartosz','Malinowski'),    (29,'Dominika','Kaczmarek'),  (30,'Marcin','Sikora'),
+    (31,'Izabela','Walczak'),       (32,'Sebastian','Kubiak'),    (33,'Sylwia','Zawadzka'),
+    (34,'Kamil','Ostrowski'),       (35,'Paulina','Pietrzak'),    (36,'Artur','Sadowski'),
+    (37,'Weronika','Rutkowska'),    (38,'Maciej','Tomczak'),      (39,'Kinga','Chmielewska'),
+    (40,'Wojciech','Sobczak'),      (41,'Edyta','Błaszczyk'),     (42,'Andrzej','Górski'),
+    (43,'Renata','Majewska'),       (44,'Janusz','Kowalczyk'),    (45,'Justyna','Olszewska'),
+    (46,'Mariusz','Jakubowski'),    (47,'Małgorzata','Woźniak'),  (48,'Jacek','Witek'),
+    (49,'Dorota','Wysocka'),        (50,'Adam','Czarnecki'),      (51,'Barbara','Nowicka'),
+    (52,'Radosław','Borkowski'),    (53,'Elżbieta','Duda'),       (54,'Przemysław','Lipski'),
+    (55,'Urszula','Murawska'),      (56,'Daniel','Mazurek'),      (57,'Halina','Krajewska'),
+    (58,'Filip','Bąk'),             (59,'Zofia','Stasiak'),       (60,'Konrad','Pawłowski'),
+    (61,'Danuta','Kwiatkowska'),    (62,'Mirosław','Lewicki'),    (63,'Celina','Błaszczak'),
+    (64,'Irena','Jabłońska'),       (65,'Lidia','Lisowska'),      (66,'Krystyna','Ostrowska'),
+    (67,'Bożena','Nowacka'),        (68,'Teresa','Piotrowska'),   (69,'Alicja','Górecka'),
+    (70,'Milena','Kucharska'),      (71,'Zuzanna','Wierzbicka'),  (72,'Wanda','Bielska'),
+    (73,'Jadwiga','Przybylska'),    (74,'Stefan','Nowicki'),      (75,'Hanna','Kłos'),
+    (76,'Lena','Krawczyńska'),      (77,'Klaudia','Skowrońska'),  (78,'Nikola','Stępniak'),
+    (79,'Oliwia','Zalewska'),       (80,'Martyna','Kowalska'),    (81,'Ewelina','Piórkowska'),
+    (82,'Sabina','Mazurska'),       (83,'Emilia','Wieczorek'),    (84,'Adrianna','Wrona'),
+    (85,'Gabriela','Biała'),        (86,'Aneta','Czajka'),        (87,'Mateusz','Kasprzak'),
+    (88,'Hubert','Dąbrowski'),      (89,'Oskar','Mrózek'),        (90,'Wiktor','Kaźmierczak'),
+    (91,'Dominik','Lis'),           (92,'Patryk','Wróblewski'),   (93,'Dawid','Kucharski'),
+    (94,'Adrian','Soból'),          (95,'Norbert','Białas'),      (96,'Bartłomiej','Makowski'),
+    (97,'Szymon','Gajewski'),       (98,'Igor','Zawadzki'),       (99,'Kacper','Grzesiak'),
+   (100,'Damian','Olszewski'),     (101,'Tadeusz','Kochan'),     (102,'Waldemar','Piasecki'),
+   (103,'Henryk','Rybak'),         (104,'Stanisław','Ptak'),     (105,'Ryszard','Jankowski'),
+   (106,'Edmund','Wojnar'),        (107,'Florian','Siwek'),      (108,'Ignacy','Rybka'),
+   (109,'Hieronim','Owczarek'),    (110,'Amelia','Wolska'),      (111,'Oliwer','Marczak'),
+   (112,'Aleks','Kuczera'),        (113,'Nadia','Sikorska'),     (114,'Sara','Dziedzic'),
+   (115,'Blanka','Orłowska'),      (116,'Antonina','Kula'),      (117,'Wiktoria','Bielecka'),
+   (118,'Brunon','Grabowski'),     (119,'Cyprian','Malec'),      (120,'Seweryn','Żuk')
 )
 INSERT INTO t_prac (
     prac_id,
@@ -172,59 +216,23 @@ INSERT INTO t_prac (
 )
 SELECT
     2000 + gs AS prac_id,
-    CASE
-        WHEN gs % 12 = 0 THEN 'Anna'
-        WHEN gs % 12 = 1 THEN 'Marek'
-        WHEN gs % 12 = 2 THEN 'Katarzyna'
-        WHEN gs % 12 = 3 THEN 'Piotr'
-        WHEN gs % 12 = 4 THEN 'Agnieszka'
-        WHEN gs % 12 = 5 THEN 'Tomasz'
-        WHEN gs % 12 = 6 THEN 'Julia'
-        WHEN gs % 12 = 7 THEN 'Paweł'
-        WHEN gs % 12 = 8 THEN 'Monika'
-        WHEN gs % 12 = 9 THEN 'Łukasz'
-        WHEN gs % 12 = 10 THEN 'Ewa'
-        ELSE 'Robert'
-    END AS imie,
-    CASE
-        WHEN gs % 12 = 0 THEN 'Nowak'
-        WHEN gs % 12 = 1 THEN 'Kowalski'
-        WHEN gs % 12 = 2 THEN 'Wiśniewska'
-        WHEN gs % 12 = 3 THEN 'Wójcik'
-        WHEN gs % 12 = 4 THEN 'Kamińska'
-        WHEN gs % 12 = 5 THEN 'Lewandowski'
-        WHEN gs % 12 = 6 THEN 'Zielińska'
-        WHEN gs % 12 = 7 THEN 'Szymański'
-        WHEN gs % 12 = 8 THEN 'Dąbrowska'
-        WHEN gs % 12 = 9 THEN 'Kozłowski'
-        WHEN gs % 12 = 10 THEN 'Jankowska'
-        ELSE 'Mazur'
-    END || gs AS nazwisko,
-    'pracownik' || gs || '@example.com' AS email,
+    n.imie,
+    n.nazwisko,
+    lower(unaccent(n.imie)) || '.' || lower(unaccent(n.nazwisko)) || '@example.com' AS email,
     DATE '2023-01-01' + ((gs % 6) * INTERVAL '1 month') AS stawka_od,
     DATE '2027-12-31' AS stawka_do,
     ROUND((4200 + random() * 5200)::numeric, 2) AS stawka,
     CASE
-        WHEN gs % 15 = 0 THEN 1
-        WHEN gs % 15 = 1 THEN 2
-        WHEN gs % 15 = 2 THEN 3
-        WHEN gs % 15 = 3 THEN 4
-        WHEN gs % 15 = 4 THEN 5
-        WHEN gs % 15 = 5 THEN 6
-        WHEN gs % 15 = 6 THEN 7
-        WHEN gs % 15 = 7 THEN 8
-        WHEN gs % 15 = 8 THEN 9
-        WHEN gs % 15 = 9 THEN 10
-        WHEN gs % 15 = 10 THEN 11
-        WHEN gs % 15 = 11 THEN 12
-        WHEN gs % 15 = 12 THEN 13
-        WHEN gs % 15 = 13 THEN 14
-        ELSE 15
+        WHEN gs % 15 = 0 THEN 1  WHEN gs % 15 = 1 THEN 2  WHEN gs % 15 = 2 THEN 3
+        WHEN gs % 15 = 3 THEN 4  WHEN gs % 15 = 4 THEN 5  WHEN gs % 15 = 5 THEN 6
+        WHEN gs % 15 = 6 THEN 7  WHEN gs % 15 = 7 THEN 8  WHEN gs % 15 = 8 THEN 9
+        WHEN gs % 15 = 9 THEN 10 WHEN gs % 15 = 10 THEN 11 WHEN gs % 15 = 11 THEN 12
+        WHEN gs % 15 = 12 THEN 13 WHEN gs % 15 = 13 THEN 14 ELSE 15
     END AS id_stanowiska,
     CASE
         WHEN gs % 15 IN (0, 1, 2, 3, 4) THEN 'Specjalista starszy'
-        WHEN gs % 15 IN (5, 6, 7, 8) THEN 'Specjalista'
-        WHEN gs % 15 IN (9, 10, 11) THEN 'Młodszy specjalista'
+        WHEN gs % 15 IN (5, 6, 7, 8)    THEN 'Specjalista'
+        WHEN gs % 15 IN (9, 10, 11)     THEN 'Młodszy specjalista'
         ELSE 'Ekspert'
     END AS nazwa_stanowiska,
     b.id_jedn,
@@ -232,9 +240,18 @@ SELECT
     DATE '2024-01-01' AS umowa_od,
     DATE '2026-12-31' AS umowa_do,
     (2000 + ((gs - 1) % 18) + 1)::text AS przelozony_id,
-    CASE WHEN b.manager_seed = 3 THEN 'Anna' ELSE 'Jan' END AS przelozony_imie,
-    CASE WHEN b.manager_seed = 3 THEN 'Kowalska' ELSE 'Kowalski' END AS przelozony_nazwisko
+    CASE b.manager_seed
+        WHEN 3 THEN 'Joanna'
+        WHEN 2 THEN 'Krzysztof'
+        ELSE 'Marek'
+    END AS przelozony_imie,
+    CASE b.manager_seed
+        WHEN 3 THEN 'Wiśniewska'
+        WHEN 2 THEN 'Nowak'
+        ELSE 'Zieliński'
+    END AS przelozony_nazwisko
 FROM generate_series(1, 120) AS gs
+JOIN names n ON n.nr = gs
 CROSS JOIN LATERAL (
     SELECT *
     FROM branch_defs

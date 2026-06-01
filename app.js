@@ -79,7 +79,6 @@ createApp({
         { value: "name_desc", label: "Alfabetycznie Z→A" },
         { value: "clients_desc", label: "Liczba klientów ↓" },
         { value: "clients_asc", label: "Liczba klientów ↑" },
-        { value: "concentration_desc", label: "Koncentracja na top klient ↓" },
         { value: "cost_desc", label: "Koszt pracy ↓" },
         { value: "cost_asc", label: "Koszt pracy ↑" },
         { value: "dzial_name", label: "Dział + nazwisko" },
