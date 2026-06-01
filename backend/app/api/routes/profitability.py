@@ -209,8 +209,8 @@ def profitability_by_services(
 ) -> ProfitabilityResponse:
     items, total_items = _query_aggregates(
         db=db,
-        group_id_expr="rodzaj_czynnosci_id",
-        group_label_expr="COALESCE(rodzaj_czynnosci_nazwa, rodzaj_czynnosci_id)",
+        group_id_expr="czynnosc_id",
+        group_label_expr="COALESCE(czynnosc_nazwa, czynnosc_id)",
         start_date=start_date,
         end_date=end_date,
         limit=limit,

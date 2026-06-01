@@ -272,7 +272,7 @@ def _stacked_utilization_figure(labor_df: pd.DataFrame, drill_user_id: int | Non
         y_field = "worker_label"
         id_field = "prac_id"
         title = "Struktura czasu: pracownik → klient"
-        subtitle = "Kliknij segment pracownika, aby przejść do szczegółów usługi. Oddziały są wykluczone z widoku."
+        subtitle = " "
         x_axis_title = "Godziny"
         y_axis_title = "Pracownik"
     else:
@@ -678,6 +678,9 @@ def dashboard_operational(
             showlegend=True,
             marker={"colors": [BRAND_COLORS["accent"], BRAND_COLORS["blue"], BRAND_COLORS["nav_light"]]},
             textinfo="label+percent",
+            textposition="outside",
+            insidetextorientation="radial",
+            automargin=True,
         )
     )
     right_fig.update_layout(
@@ -686,7 +689,7 @@ def dashboard_operational(
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),
         legend=dict(orientation="v", yanchor="middle", y=0.5, xanchor="left", x=1.02),
-        margin=dict(l=20, r=140, t=20, b=20),
+        margin=dict(l=20, r=200, t=20, b=20),
         height=420,
     )
     return JSONResponse(content={"left": left_fig.to_plotly_json(), "right": right_fig.to_plotly_json()})
@@ -751,14 +754,23 @@ def dashboard_manager(
         go.Scatter(
             x=team_stats["team_size"],
             y=team_stats["margin_pct"],
-            mode="markers+text",
+            mode="markers",
             name="Zespół vs marża",
-            marker=dict(size=14, color=BRAND_COLORS["blue_dark"]),
-            text=team_stats["dzial"],
-            textposition="top center",
+            marker=dict(
+                size=14,
+                color="rgba(47, 125, 202, 0.22)",
+                line=dict(color=BRAND_COLORS["blue_dark"], width=2.2),
+            ),
+            customdata=team_stats[["dzial", "team_size", "total_cost", "revenue_net", "margin_pct"]].values,
             xaxis="x2",
             yaxis="y2",
-            hovertemplate="Zespół: %{text}<br>Liczebność: %{x}<br>Marża: %{y:.2f}%<extra></extra>",
+            hovertemplate=(
+                "Dział: %{customdata[0]}<br>"
+                "Liczebność zespołu: %{customdata[1]}<br>"
+                "Koszt: %{customdata[2]:,.2f} PLN<br>"
+                "Przychód: %{customdata[3]:,.2f} PLN<br>"
+                "Marża: %{customdata[4]:.2f}%<extra></extra>"
+            ),
         )
     )
     fig.update_layout(

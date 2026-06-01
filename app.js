@@ -7,7 +7,7 @@ createApp({
       chartsApiBaseUrl: "http://localhost:8001/api/charts",
 
       currentView: "operational",
-      filtersBarVisible: true,
+      filtersBarVisible: false,
 
       loading: false,
       error: "",
@@ -839,17 +839,17 @@ createApp({
             <span class="brand-mark"></span>
             <span>Moduł Rentowności</span>
           </div>
-          <button
-            type="button"
-            class="filters-toggle-btn"
-            :class="{ active: filtersBarVisible }"
-            @click="toggleFiltersBar"
-            :aria-expanded="filtersBarVisible"
-            aria-controls="global-filters-bar"
-          >
-            {{ filtersBarVisible ? 'Ukryj filtry' : 'Pokaż filtry' }}
-          </button>
           <nav class="view-nav">
+            <button
+              type="button"
+              class="filters-toggle-btn"
+              :class="{ active: filtersBarVisible }"
+              @click="toggleFiltersBar"
+              :aria-expanded="filtersBarVisible"
+              aria-controls="global-filters-bar"
+            >
+              {{ filtersBarVisible ? 'Ukryj filtry' : 'Pokaż filtry' }}
+            </button>
             <button :class="['view-tab', { active: currentView === 'operational' }]" @click="switchView('operational')">
              Operacyjny
             </button>
@@ -994,7 +994,7 @@ createApp({
             <div class="chart-header-row">
               <div>
                 <h3>Terminowość SLA i utilization</h3>
-                <p class="panel-desc">Dwa wskaźniki po lewej stronie pokazują bieżącą efektywność operacyjną.</p>
+                <p class="panel-desc">Wskaźniki pokazują bieżącą efektywność operacyjną.</p>
               </div>
               <div
                 :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
@@ -1048,7 +1048,7 @@ createApp({
 
           <article class="card panel">
             <h3>Najbardziej kosztotwórcze usługi</h3>
-            <p class="panel-desc">Ranking usług według łącznych kosztów robocizny.</p>
+            <p class="panel-desc">Ranking usług według łącznych kosztów robocizny.<br /><br /></p>
             <div class="fake-bars">
               <div v-for="row in topServiceBars" :key="row.label" class="fake-bar-row">
                 <span class="fake-bar-label" :title="row.label">{{ row.label }}</span>
