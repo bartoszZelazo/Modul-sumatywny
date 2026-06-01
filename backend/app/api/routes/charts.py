@@ -714,10 +714,58 @@ def dashboard_manager(
     monthly_cost = labor_df.groupby("month", as_index=False)["labor_cost"].sum().rename(columns={"labor_cost": "cost"})
     monthly_revenue = revenue_df.groupby("month", as_index=False)["revenue_net"].sum()
     merged_month = monthly_revenue.merge(monthly_cost, on="month", how="outer").fillna(0.0).sort_values("month")
+    merged_month["margin_amount"] = merged_month["revenue_net"] - merged_month["cost"]
     merged_month["margin_pct"] = merged_month.apply(
         lambda row: ((row["revenue_net"] - row["cost"]) / row["revenue_net"] * 100.0) if row["revenue_net"] > 0 else 0.0,
         axis=1,
     )
+
+    top_customer_per_month = (
+        revenue_df.groupby(["month", "customer_name"], as_index=False)["revenue_net"].sum()
+        .sort_values(["month", "revenue_net"], ascending=[True, False])
+        .drop_duplicates("month", keep="first")
+        .rename(columns={"customer_name": "top_customer", "revenue_net": "top_customer_revenue"})
+    )
+    top_dzial_per_month = (
+        labor_df.groupby(["month", "dzial"], as_index=False)["labor_cost"].sum()
+        .sort_values(["month", "labor_cost"], ascending=[True, False])
+        .drop_duplicates("month", keep="first")
+        .rename(columns={"dzial": "top_dzial", "labor_cost": "top_dzial_cost"})
+    )
+    merged_month = merged_month.merge(top_customer_per_month, on="month", how="left")
+    merged_month = merged_month.merge(top_dzial_per_month, on="month", how="left")
+    merged_month["top_customer"] = merged_month["top_customer"].fillna("—")
+    merged_month["top_dzial"] = merged_month["top_dzial"].fillna("—")
+    merged_month["top_customer_revenue"] = merged_month["top_customer_revenue"].fillna(0.0)
+    merged_month["top_dzial_cost"] = merged_month["top_dzial_cost"].fillna(0.0)
+
+    pl_months = [
+        "Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec",
+        "Lipiec", "Sierpień", "Wrzesień", "Październik", "Listopad", "Grudzień",
+    ]
+    pl_months_short = [
+        "Sty", "Lut", "Mar", "Kwi", "Maj", "Cze",
+        "Lip", "Sie", "Wrz", "Paź", "Lis", "Gru",
+    ]
+    merged_month["month_label"] = merged_month["month"].apply(
+        lambda d: f"{pl_months[d.month - 1]} {d.year}"
+    )
+    merged_month["month_label_short"] = merged_month["month"].apply(
+        lambda d: f"{pl_months_short[d.month - 1]} {str(d.year)[-2:]}"
+    )
+
+    total_months = len(merged_month)
+    last_idx = total_months - 1
+    # Liniowe rozłożenie ticków z zakotwiczeniem na obu końcach.
+    # Adaptacyjna liczba ticków — minimum 2 miesiące odstępu, max ~8 etykiet.
+    target_ticks = max(2, min(8, (total_months + 1) // 2))
+    if total_months <= target_ticks:
+        tick_indices = list(range(total_months))
+    else:
+        tick_indices = sorted({
+            round(i * last_idx / (target_ticks - 1)) for i in range(target_ticks)
+        })
+    tick_subset = merged_month.iloc[tick_indices]
 
     team_stats = (
         labor_df.groupby("dzial", as_index=False)
@@ -747,7 +795,21 @@ def dashboard_manager(
             line=dict(color=BRAND_COLORS["accent"], width=3),
             xaxis="x1",
             yaxis="y1",
-            hovertemplate="Miesiąc: %{x|%Y-%m}<br>Marża: %{y:.2f}%<extra></extra>",
+            customdata=merged_month[
+                ["revenue_net", "cost", "margin_amount", "top_customer", "top_customer_revenue", "top_dzial", "top_dzial_cost", "month_label"]
+            ].values,
+            hovertemplate=(
+                "<b>%{customdata[7]}</b><br>"
+                "<b>Marża:</b> %{y:.2f}%<br>"
+                " <br>"
+                "Przychód netto: %{customdata[0]:,.2f} PLN<br>"
+                "Koszt: %{customdata[1]:,.2f} PLN<br>"
+                "Kwota marży: %{customdata[2]:,.2f} PLN<br>"
+                " <br>"
+                "Top klient: %{customdata[3]} (%{customdata[4]:,.0f} PLN)<br>"
+                "Top dział kosztowy: %{customdata[5]} (%{customdata[6]:,.0f} PLN)"
+                "<extra></extra>"
+            ),
         )
     )
     fig.add_trace(
@@ -781,7 +843,13 @@ def dashboard_manager(
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),
         margin=dict(l=40, r=20, t=80, b=40),
-        xaxis=dict(title="Miesiąc"),
+        xaxis=dict(
+            title="Miesiąc",
+            tickmode="array",
+            tickvals=tick_subset["month"].tolist(),
+            ticktext=tick_subset["month_label_short"].tolist(),
+            tickangle=0,
+        ),
         yaxis=dict(title="Marża (%)"),
         xaxis2=dict(title="Wielkość zespołu"),
         yaxis2=dict(title="Marża (%)"),

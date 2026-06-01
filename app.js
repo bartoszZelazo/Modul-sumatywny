@@ -354,7 +354,7 @@ createApp({
       await this.$nextTick();
       const el = document.getElementById(id);
       if (!el || !window.Plotly) return;
-      Plotly.react(el, figure.data || [], figure.layout || {}, { responsive: true, displaylogo: false });
+      Plotly.react(el, figure.data || [], figure.layout || {}, { responsive: true, displaylogo: false, locale: "pl" });
     },
     splitManagerDashboard(figure) {
       const parsed = typeof figure === "string" ? JSON.parse(figure) : figure;
