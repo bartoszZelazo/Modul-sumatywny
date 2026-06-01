@@ -1,0 +1,211 @@
+# AGENTS.md — przewodnik dla agentów AI
+
+> **Cel pliku:** dać AI pracującemu nad projektem wszystko, co musi wiedzieć, **zanim** zacznie czytać pliki źródłowe. Ogranicza liczbę `Read`/`Grep`/`Glob` i zużycie tokenów. Aktualizuj, gdy zmienia się architektura.
+
+---
+
+## 0. Obowiązek aktualizacji dokumentacji ⚠️
+
+**Po każdej zmianie w projekcie agent MUSI sprawdzić i zaktualizować odpowiedni plik `.md`:**
+
+| Co zmieniłeś | Co zaktualizuj |
+|---|---|
+| Formuła obliczeniowa (koszt, marża, SLA, backlog, predyktor itp.) | **`OBLICZENIA.md`** + `AGENTS.md` §6 jeśli zmienia się magic number |
+| Nowy endpoint / zmiana parametrów istniejącego | `AGENTS.md` §5 (Endpointy API) |
+| Nowa tabela / kolumna w bazie | `AGENTS.md` §4 (Modele danych) |
+| Nowy plik / przeniesienie pliku | `AGENTS.md` §3 (Mapa repo) |
+| Zmiana stacku, portu, sposobu uruchomienia | `AGENTS.md` §2 + `README.md` jeśli istnieje |
+| Nowa pułapka / nieoczywiste zachowanie | `AGENTS.md` §6 (Gotchas) |
+| Zmiana konwencji (nazewnictwo, styl, język) | `AGENTS.md` §7 + `CLAUDE.md` / `.cursorrules` / `.github/copilot-instructions.md` jeśli dotyczy top-5 zasad |
+| Nowa „typowa zmiana" warta opisania | `AGENTS.md` §8 |
+
+**Zasada:** dokumentacja jest częścią zmiany, nie dodatkiem. PR/commit bez aktualizacji `.md` przy zmianie z tabeli wyżej jest niekompletny. Jeśli widzisz że istniejąca treść `.md` jest sprzeczna z kodem — to bug w dokumentacji, zgłoś lub popraw.
+
+---
+
+## 1. Czym jest projekt (1 akapit)
+
+**Moduł Rentowności** — webaplikacja PL pokazująca rentowność klientów/usług w firmie usługowej. Frontend = Vue 3 z CDN (bez buildu), backend = FastAPI + pandas + Plotly (figury renderowane server-side jako JSON), baza = PostgreSQL 17. Wszystkie wykresy mają trzy widoki: **operacyjny**, **managerski**, **zarządczy**. Dane demo: 6 klientów (111111–188888), 18 miesięcy (01.2025–06.2026). Aplikacja akademicka — projekt sumatywny.
+
+---
+
+## 2. Stack i uruchomienie
+
+| Warstwa | Tech | Port |
+|---|---|---|
+| DB | PostgreSQL 17 (Docker) | 8000 → 5432 |
+| Backend | Python 3.12 · FastAPI · SQLAlchemy · pandas · Plotly | 8001 |
+| Frontend | Vue 3 (CDN) · Plotly.js 2.35.2 · vanilla CSS | 8080 |
+
+```bash
+python start.py                          # uruchamia wszystko (DB+backend w Dockerze, frontend HTTP)
+docker-compose up --build                # po zmianach w backendzie (patrz §6 Gotchas)
+```
+
+- `start.py` → `docker-compose up` w `database/` + `python -m http.server 8080`
+- API docs: `http://localhost:8001/docs`
+
+---
+
+## 3. Mapa repo (gdzie czego szukać)
+
+```
+/
+├── index.html                  # 25 linii, mount Vue
+├── app.js                      # 1397 linii — CAŁY frontend (data/computed/methods/template inline)
+├── styles.css                  # 2502 linii — wszystkie style
+├── start.py                    # launcher
+├── OBLICZENIA.md               # ściąga z formuł (dla prowadzących)
+├── backend/
+│   ├── Dockerfile              # python:3.12-slim, kopiuje kod (UWAGA: brak volume mount)
+│   ├── requirements.txt
+│   └── app/
+│       ├── main.py             # FastAPI app, montuje routery
+│       ├── core/config.py      # pydantic-settings, DATABASE_URL, CORS
+│       ├── db/session.py       # SQLAlchemy engine + get_db()
+│       └── api/routes/
+│           ├── health.py       # /api/v1/health
+│           ├── profitability.py# /api/v1/clients|services|processes|alerts
+│           ├── calculator.py   # /api/v1/catalog, /api/v1/projection
+│           ├── charts.py       # /api/charts/* (NAJWAŻNIEJSZY — 958 linii)
+│           └── admin.py        # /admin/* — CRUD na entry/customer/service/crm
+└── database/
+    ├── docker-compose.yml      # db + backend
+    ├── init.sql                # cały schemat + seed
+    ├── cennik.csv              # ładowane przez init.sql
+    └── t_prac.csv              # ładowane przez init.sql
+```
+
+---
+
+## 4. Modele danych (PostgreSQL)
+
+Pełny schemat w `database/init.sql`. Kluczowe tabele:
+
+| Tabela | Klucz | Po co |
+|---|---|---|
+| `entry` | `id` | Timesheety: `user_id`, `service_id`, `customer_id`, `day`, `duration` (INTERVAL), `state` |
+| `service` | `id` | Drzewo usług (`parent_id` → grupa nadrzędna) |
+| `customer` | `id` | Lista klientów (id = 111111..188888) |
+| `user` | `id` | Pracownicy (id INT mapowane do `t_prac.prac_id`) |
+| `t_prac` | `prac_id` | Stawki miesięczne PLN + dział (`jednostka`) |
+| `crm_contracts` | `id` | Przychody: `revenue_gross`, `discount_pct`, `period_date`, `customer_id` |
+| `cennik` | `id` (VARCHAR) | Katalog usług z polami opisowymi (`dzial`, `rodzaj_uslugi`, `usluga`) |
+
+**Łączenie kosztu z przychodem:** koszt liczony z `entry × t_prac.stawka / 160`. Przychód osobno z `crm_contracts`. Klucz = `customer_id` + okres.
+
+---
+
+## 5. Endpointy API (skrót)
+
+Pełna lista w `backend/app/api/routes/`. Wszystkie `/api/charts/*` przyjmują:
+- `start_date`, `end_date` (date, opcjonalne)
+- `customer_id` (int) **lub** `customer_ids` (CSV np. `111111,133333`)
+
+```
+GET  /api/v1/health
+GET  /api/v1/health/db
+GET  /api/v1/clients|services|processes        # ProfitabilityResponse (KPI + tabela)
+GET  /api/v1/alerts                            # marża < 15% itp.
+GET  /api/v1/catalog                           # lista usług dla predyktora
+POST /api/v1/projection                        # predykcja rentowności kontraktu
+
+GET  /api/charts/waterfall-profitability       # PLOTLY JSON
+GET  /api/charts/stacked-utilization           # gauges SLA+util, podział per pracownik
+GET  /api/charts/stacked-utilization-branches  # lista działów
+GET  /api/charts/inflation-simulation          # ?inflation_rate=&months=
+GET  /api/charts/stacked-revenue-cost-top10
+GET  /api/charts/margin-variance
+GET  /api/charts/dashboard-operational         # { left, right } — dwa figury osobno
+GET  /api/charts/dashboard-manager             # split w JS (splitManagerDashboard)
+GET  /api/charts/dashboard-executive           # split w JS (splitExecutiveDashboard)
+GET  /api/charts/bullet-progress
+
+GET  /admin                                    # listy tabel administracyjnych
+GET/PUT /admin/entries, /admin/crm-contracts
+GET  /admin/customers, /admin/services
+```
+
+**Konwencja:** `/api/v1/*` zwraca JSON danych, `/api/charts/*` zwraca **Plotly figure JSON** gotowy do `Plotly.newPlot(id, fig.data, fig.layout)`.
+
+---
+
+## 6. Gotchas (najczęstsze pułapki) ⚠️
+
+1. **Backend w Dockerze NIE ma volume mountu.** Edycja `backend/app/**.py` wymaga `docker-compose up --build` w `database/`. Sam restart kontenera **nie wystarczy** — kod jest wbudowany w obraz.
+2. **`app.js` to JEDEN PLIK 1397 linii** — wszystko: data(), computed (l. 79–301), methods (l. 303–826), template (l. 832+). Brak modułów, brak buildu. Edytuj w miejscu.
+3. **Vue 3 CDN, prod build** — żadnych `<script setup>`, żadnego JSX. Template jako string template literal w `app.js`. Brak hot reload — F5 wystarczy.
+4. **Polskie nazwy zmiennych w SQL** (`dzial`, `jednostka`, `czynnosc_id`, `rodzaj_czynnosci_nazwa`) — nie tłumacz, są spójne z `init.sql` i CSV.
+5. **Encoding**: pliki są UTF-8 z polskimi znakami. Nie zepsuj kodowania w `Edit`.
+6. **`160` = norma godzin/miesiąc** — magic number używany przy `stawka / 160`. Globalna stała (nie ma pliku z konfigiem).
+7. **Filtr klienta: dwa parametry** — `customer_id` (1 klient) **lub** `customer_ids` (CSV). Helper: `_resolve_customer_ids` w `charts.py:28`.
+8. **`filters` vs `appliedFilters`** w `app.js` — pierwszy to pending (inputy), drugi to faktyczny stan wykresów. Sync przez `applyFilters()` / debounce `scheduleFilterSync()`.
+9. **SLA jest syntetyczny:** `min(99, 80 + utilization × 0.18)`. Backlog też: `non_billable × 0.35`. Patrz `OBLICZENIA.md`.
+10. **Billing model** wykrywany ze stringa w `cennik.usluga` (słowa: „kwota ustalona", „x ilość", „rh / szt", „opłata miesięczna"). Mapowanie w `calculator.py` i powielone w `app.js` (computed `selectedService`, `projectionShowHours/Units`).
+11. **`dashboard-operational` zwraca `{left, right}`** (dwa figury). `dashboard-manager`/`-executive` zwracają jeden figure rozbijany w JS przez `splitManagerDashboard` / `splitExecutiveDashboard`.
+12. **Stare/martwe niedopuszczalne** — nie wprowadzaj `// removed` / re-exportów, projekt jest mały, można po prostu usuwać.
+
+---
+
+## 7. Konwencje kodu
+
+- **Język UI:** polski. Wszystkie etykiety, tooltipy, błędy → polski.
+- **Komentarze:** minimum. Tylko gdy WHY nie jest oczywiste. Nie pisać docstringów >1 linii.
+- **Style:** klasy CSS kebab-case, BEM-ish (`operational-left-panel`, `multiselect-dropdown`). `styles.css` jest długi ale segmentowany komentarzami — `Grep` po sekcji szybciej niż czytanie całości.
+- **Plotly layout** — używaj `BRAND_COLORS` z `charts.py:16`. Dla osi: `automargin: true` + `standoff` (uniknięcie nakładania, patrz oś Y w predyktorze).
+- **Daty:** ISO `YYYY-MM-DD` w API, `DD.MM.YYYY` w UI gdy formatowane.
+- **Liczby:** `formatCurrency` / `formatPercent` w `app.js:308-317`. PLN.
+
+---
+
+## 8. Typowe zadania → gdzie iść
+
+| Zadanie | Pliki |
+|---|---|
+| Dodać nowy wykres | `charts.py` (endpoint) + `app.js` (`_loadXxxCharts` + container w template) |
+| Zmienić formułę liczenia | `charts.py` (najpierw `_labor_dataframe`) lub `profitability.py`. Aktualizuj `OBLICZENIA.md`! |
+| Dodać filtr globalny | `app.js` `filters` + `appliedFilters` + `buildChartUrl` + parametr w `charts.py` |
+| Edycja stylów wykresu | `charts.py` (layout Plotly) — NIE w CSS |
+| Edycja layoutu strony | `styles.css` + template w `app.js` (l. 832+) |
+| Nowy endpoint CRUD | `admin.py` + sekcja w `app.js` |
+| Predyktor (nowa logika) | `calculator.py` (backend) + `runProjection`/`_renderProjectionChart` w `app.js` |
+
+---
+
+## 9. Co JEST i co NIE JEST gotowe
+
+**JEST:**
+- 3 widoki (operational/manager/executive) z osobnymi zestawami wykresów
+- Filtr okresu + multi-select klientów + chipsy aktywnych filtrów
+- Waterfall agregujący po N klientach (poprawione — patrz `_resolve_customer_ids`)
+- SLA gauge + utilization (subplot z make_subplots, height=460, t=55)
+- Symulator inflacji (suwak, krzywa kosztu vs stały przychód)
+- Predyktor rentowności z dynamicznymi polami (zależnie od `billing_model`)
+- Sekcja admin (edycja entry/crm_contracts inline)
+
+**Świadome uproszczenia / fake dane:**
+- SLA i backlog to **syntetyczne KPI** (nie pochodzą z prawdziwych pomiarów)
+- `crm_contracts` to dane testowe, nie real CRM
+- Brak autentykacji / autoryzacji
+- Brak walidacji wejść poza `_resolve_customer_ids`
+
+---
+
+## 10. Skróty mentalne (gdy AI ma decydować)
+
+- **„Czy to bug, czy feature?"** → sprawdź `OBLICZENIA.md` i ten plik §6. Wiele „dziwactw" jest celowe (np. mnożnik 0,35).
+- **„Czy refaktorować?"** → projekt akademicki, deadline. **Nie refaktoruj proaktywnie**. Naprawiaj punktowo.
+- **„Czy dodać testy?"** → brak suite. Nie dodawaj bez prośby.
+- **„Build się nie udaje"** → 90% przypadków = stary obraz Docker. `docker-compose up --build`.
+- **„Czy CSS jest globalny?"** → tak, jeden `styles.css`. Klasa może być używana w kilku miejscach — `Grep` przed zmianą.
+
+---
+
+## 11. Dla kontekstu: pliki, które rzadko warto czytać w całości
+
+- `app.js` — używaj `Grep` po nazwie metody (lista metod w §3 schemacie linii w komentarzach).
+- `styles.css` — `Grep` po klasie. Plik posortowany tematycznie.
+- `charts.py` — `Grep` po nazwie endpointu (`@router.get("/xxx")`).
+- `init.sql` — przeczytaj raz, potem `Grep` po nazwie tabeli/kolumny.
+
+**Małe pliki — czytaj w całości:** `main.py`, `config.py`, `session.py`, `health.py`, `Dockerfile`, `docker-compose.yml`, `start.py`, `index.html`, `OBLICZENIA.md`.

@@ -1,0 +1,16 @@
+# Cursor rules — Moduł Rentowności
+
+Główny przewodnik dla AI to plik `AGENTS.md` w katalogu głównym repozytorium. Przeczytaj go zanim zaczniesz pracę — zawiera mapę repo, modele danych, listę endpointów, gotchas i konwencje. Plik jest zoptymalizowany pod minimalne zużycie tokenów (mówi też czego NIE czytać w całości).
+
+Najważniejsze zasady:
+
+- Polski UI — wszystkie nowe etykiety, błędy, tooltipy po polsku.
+- Backend w Dockerze NIE ma volume mountu. Po edycji backend/app/**.py uruchom `docker-compose up --build` w `database/`.
+- `app.js` to monolit 1397 linii — używaj grep po nazwie metody, nie czytaj całości.
+- `styles.css` to 2502 linie — szukaj po nazwie klasy, nie czytaj całości.
+- Nie refaktoruj proaktywnie. Projekt akademicki, naprawiaj punktowo.
+- Formuły obliczeniowe: `OBLICZENIA.md`. Przy zmianach aktualizuj oba pliki.
+- Filtr klienta: `customer_id` (1 klient) LUB `customer_ids` (CSV, np. "111111,133333"). Helper `_resolve_customer_ids` w `charts.py`.
+- SLA i backlog to syntetyczne KPI (nie pomiary rzeczywiste) — patrz `OBLICZENIA.md`.
+- Stack: Vue 3 CDN (bez buildu) + FastAPI + Postgres 17. Bez TypeScriptu, bez bundlera.
+- OBOWIĄZEK: po każdej zmianie merytorycznej (endpoint, formuła, schemat bazy, struktura plików, gotcha) zaktualizuj odpowiedni plik .md. Mapa „co zmieniłeś → co aktualizuj" w AGENTS.md §0. Dokumentacja jest częścią zmiany, nie dodatkiem.
