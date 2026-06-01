@@ -51,10 +51,18 @@ docker-compose up --build                # po zmianach w backendzie (patrz §6 G
 
 ```
 /
-├── index.html                  # 25 linii, mount Vue
-├── app.js                      # 1397 linii — CAŁY frontend (data/computed/methods/template inline)
-├── styles.css                  # 2502 linii — wszystkie style
+├── index.html                  # 26 linii, mount Vue + Plotly locale PL
+├── app.js                      # 1441 linii — CAŁY frontend (data/computed/methods/template inline)
+│                               #   data()      l. 1
+│                               #   computed    l. 92–315
+│                               #   methods     l. 316–856
+│                               #   template    l. 857+
+├── styles.css                  # 2528 linii — wszystkie style
 ├── start.py                    # launcher
+├── AGENTS.md                   # ten plik
+├── CLAUDE.md                   # wskaźnik dla Claude Code
+├── .cursorrules                # wskaźnik dla Cursor
+├── .github/copilot-instructions.md  # wskaźnik dla Copilot
 ├── OBLICZENIA.md               # ściąga z formuł (dla prowadzących)
 ├── backend/
 │   ├── Dockerfile              # python:3.12-slim, kopiuje kod (UWAGA: brak volume mount)
@@ -67,11 +75,11 @@ docker-compose up --build                # po zmianach w backendzie (patrz §6 G
 │           ├── health.py       # /api/v1/health
 │           ├── profitability.py# /api/v1/clients|services|processes|alerts
 │           ├── calculator.py   # /api/v1/catalog, /api/v1/projection
-│           ├── charts.py       # /api/charts/* (NAJWAŻNIEJSZY — 958 linii)
+│           ├── charts.py       # /api/charts/* (NAJWAŻNIEJSZY — 1166 linii)
 │           └── admin.py        # /admin/* — CRUD na entry/customer/service/crm
 └── database/
     ├── docker-compose.yml      # db + backend
-    ├── init.sql                # cały schemat + seed
+    ├── init.sql                # cały schemat + seed (CREATE EXTENSION unaccent na górze)
     ├── cennik.csv              # ładowane przez init.sql
     └── t_prac.csv              # ładowane przez init.sql
 ```
@@ -111,14 +119,16 @@ GET  /api/v1/catalog                           # lista usług dla predyktora
 POST /api/v1/projection                        # predykcja rentowności kontraktu
 
 GET  /api/charts/waterfall-profitability       # PLOTLY JSON
-GET  /api/charts/stacked-utilization           # gauges SLA+util, podział per pracownik
-GET  /api/charts/stacked-utilization-branches  # lista działów
+GET  /api/charts/stacked-utilization           # wykres struktury czasu per pracownik/usługa
+                                               # ?branch= ?drill_user_id= ?sort_by=
+GET  /api/charts/stacked-utilization-branches  # lista działów (JSON {branches:[...]})
 GET  /api/charts/inflation-simulation          # ?inflation_rate=&months=
 GET  /api/charts/stacked-revenue-cost-top10
 GET  /api/charts/margin-variance
 GET  /api/charts/dashboard-operational         # { left, right } — dwa figury osobno
 GET  /api/charts/dashboard-manager             # split w JS (splitManagerDashboard)
 GET  /api/charts/dashboard-executive           # split w JS (splitExecutiveDashboard)
+                                               # ?heatmap_mode=departments|clients (domyślnie: departments)
 GET  /api/charts/bullet-progress
 
 GET  /admin                                    # listy tabel administracyjnych
@@ -128,12 +138,23 @@ GET  /admin/customers, /admin/services
 
 **Konwencja:** `/api/v1/*` zwraca JSON danych, `/api/charts/*` zwraca **Plotly figure JSON** gotowy do `Plotly.newPlot(id, fig.data, fig.layout)`.
 
+### Parametry sortowania `/api/charts/stacked-utilization`
+
+| `sort_by` | Opis |
+|---|---|
+| `hours_desc` (domyślne) | Suma godzin malejąco |
+| `hours_asc` | Suma godzin rosnąco |
+| `name_asc` / `name_desc` | Alfabetycznie (z obsługą polskich znaków) |
+| `clients_desc` / `clients_asc` | Liczba obsługiwanych klientów |
+| `cost_desc` / `cost_asc` | Koszt pracy (labor_cost) |
+| `dzial_name` | Dział + nazwisko |
+
 ---
 
 ## 6. Gotchas (najczęstsze pułapki) ⚠️
 
 1. **Backend w Dockerze NIE ma volume mountu.** Edycja `backend/app/**.py` wymaga `docker-compose up --build` w `database/`. Sam restart kontenera **nie wystarczy** — kod jest wbudowany w obraz.
-2. **`app.js` to JEDEN PLIK 1397 linii** — wszystko: data(), computed (l. 79–301), methods (l. 303–826), template (l. 832+). Brak modułów, brak buildu. Edytuj w miejscu.
+2. **`app.js` to JEDEN PLIK 1441 linii** — wszystko: data(), computed (l. 92–315), methods (l. 316–856), template (l. 857+). Brak modułów, brak buildu. Edytuj w miejscu.
 3. **Vue 3 CDN, prod build** — żadnych `<script setup>`, żadnego JSX. Template jako string template literal w `app.js`. Brak hot reload — F5 wystarczy.
 4. **Polskie nazwy zmiennych w SQL** (`dzial`, `jednostka`, `czynnosc_id`, `rodzaj_czynnosci_nazwa`) — nie tłumacz, są spójne z `init.sql` i CSV.
 5. **Encoding**: pliki są UTF-8 z polskimi znakami. Nie zepsuj kodowania w `Edit`.
@@ -144,6 +165,14 @@ GET  /admin/customers, /admin/services
 10. **Billing model** wykrywany ze stringa w `cennik.usluga` (słowa: „kwota ustalona", „x ilość", „rh / szt", „opłata miesięczna"). Mapowanie w `calculator.py` i powielone w `app.js` (computed `selectedService`, `projectionShowHours/Units`).
 11. **`dashboard-operational` zwraca `{left, right}`** (dwa figury). `dashboard-manager`/`-executive` zwracają jeden figure rozbijany w JS przez `splitManagerDashboard` / `splitExecutiveDashboard`.
 12. **Stare/martwe niedopuszczalne** — nie wprowadzaj `// removed` / re-exportów, projekt jest mały, można po prostu usuwać.
+13. **Heatmapa zarządcza — `has_data` przez `pivot.notna()` przed `fillna`**. Kod wykrywa brakujące komórki przez sprawdzenie NaN w pivocie PRZED wywołaniem `fillna(0.0)`. NIE używaj `set` z Timestampami do porównań — zawodne. Patrz `_stacked_utilization_figure` i `dashboard_executive`.
+14. **Heatmapa — `categoryarray` obowiązkowe.** Plotly.js sortuje etykiety osi Y case-insensitively, Python case-sensitively → rozbieżność tooltip vs wyświetlana etykieta. Zawsze ustawiaj `yaxis.categoryorder="array"` + `categoryarray=y_labels_short` dla heatmapy.
+15. **Heatmapa — duplikaty po truncacji.** Jeśli dwa działy mają ten sam prefiks (np. „OBSZAR ZARZĄDZANIA..."), `_truncate_unique()` wydłuża prefiks aż etykiety będą unikalne. Plotly traktuje duplikaty jako jedną kategorię.
+16. **Sortowanie stacked-utilization — polskie znaki.** `sort_values` w pandas nie zna polskiego locale. Przed sortowaniem alphabetycznym twórz kolumnę `pracownik_sort` z zamienionym `ą→a, ć→c, ę→e, ł→l` itd. przez `str.maketrans`.
+17. **Plotly horizontal bar — odwrócona oś Y.** `categoryarray[0]` = dół wykresu, `categoryarray[-1]` = góra. Przy sortowaniu malejącym przekazuj `list(reversed(display_order))` do `categoryarray`, żeby TOP sortowania był na górze.
+18. **Plotly locale PL** — `plotly-locale-pl-latest.js` załadowany w `index.html`, `locale: "pl"` w każdym wywołaniu `Plotly.react()` przez `renderPlot()`. Działa globalnie dla wszystkich wykresów.
+19. **`init.sql` wymaga `unaccent`** — `CREATE EXTENSION IF NOT EXISTS unaccent;` na początku pliku. Używane do generowania emaili bez polskich znaków dla pracowników demo.
+20. **Dane demo pracowników** — 120 unikalnych par imię+nazwisko w CTE `names` w `init.sql`. Zmiana wymaga `docker-compose down -v && docker-compose up` (flaga `-v` czyści volume bazy).
 
 ---
 
@@ -177,11 +206,15 @@ GET  /admin/customers, /admin/services
 **JEST:**
 - 3 widoki (operational/manager/executive) z osobnymi zestawami wykresów
 - Filtr okresu + multi-select klientów + chipsy aktywnych filtrów
-- Waterfall agregujący po N klientach (poprawione — patrz `_resolve_customer_ids`)
+- Waterfall agregujący po N klientach (`_resolve_customer_ids`)
 - SLA gauge + utilization (subplot z make_subplots, height=460, t=55)
 - Symulator inflacji (suwak, krzywa kosztu vs stały przychód)
 - Predyktor rentowności z dynamicznymi polami (zależnie od `billing_model`)
 - Sekcja admin (edycja entry/crm_contracts inline)
+- **Trend marży** — rozszerzony tooltip: przychód, koszt, kwota marży, top klient miesiąca, top dział kosztowy; polskie nazwy miesięcy na osi X; adaptacyjne ticki (max ~8 etykiet)
+- **Struktura czasu: pracownik → klient** — 9 opcji sortowania, scroll wewnętrzny przy dużej liczbie pracowników, brak kategorii „Pozostali klienci"
+- **Heatmapa zarządcza** — tryb klientów / działów (przycisk), szare komórki = brak danych (sentinel colorscale), pionowe linie między miesiącami (xgap=2), polskie skróty miesięcy, truncate_unique dla długich nazw działów
+- Polskie UI w Plotly (modebar, tooltipy) przez `plotly-locale-pl-latest.js`
 
 **Świadome uproszczenia / fake dane:**
 - SLA i backlog to **syntetyczne KPI** (nie pochodzą z prawdziwych pomiarów)
@@ -203,9 +236,9 @@ GET  /admin/customers, /admin/services
 
 ## 11. Dla kontekstu: pliki, które rzadko warto czytać w całości
 
-- `app.js` — używaj `Grep` po nazwie metody (lista metod w §3 schemacie linii w komentarzach).
-- `styles.css` — `Grep` po klasie. Plik posortowany tematycznie.
-- `charts.py` — `Grep` po nazwie endpointu (`@router.get("/xxx")`).
-- `init.sql` — przeczytaj raz, potem `Grep` po nazwie tabeli/kolumny.
+- `app.js` (1441 l.) — `Grep` po nazwie metody. Sekcje: data l.1, computed l.92, methods l.316, template l.857.
+- `styles.css` (2528 l.) — `Grep` po klasie. Plik posortowany tematycznie.
+- `charts.py` (1166 l.) — `Grep` po `@router.get("/xxx")` lub nazwie helpera.
+- `init.sql` — przeczytaj raz (schemat + CTE names), potem `Grep` po tabeli/kolumnie.
 
 **Małe pliki — czytaj w całości:** `main.py`, `config.py`, `session.py`, `health.py`, `Dockerfile`, `docker-compose.yml`, `start.py`, `index.html`, `OBLICZENIA.md`.
