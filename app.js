@@ -71,6 +71,7 @@ createApp({
       },
       utilizationBranch: "",
       utilizationBranches: [],
+      heatmapMode: "departments",
       utilizationSort: "hours_desc",
       utilizationSortOptions: [
         { value: "hours_desc", label: "Suma godzin ↓" },
@@ -693,8 +694,15 @@ createApp({
       await this.renderPlot("mgr-chart-team-efficiency", split.team);
     },
 
+    async toggleHeatmapMode() {
+      this.heatmapMode = this.heatmapMode === "clients" ? "departments" : "clients";
+      const execDashboard = await this.fetchChart("/dashboard-executive", { heatmap_mode: this.heatmapMode });
+      const split = this.splitExecutiveDashboard(execDashboard);
+      await this.renderPlot("exec-chart-heatmap", split.heatmap);
+    },
+
     async _loadExecutiveCharts() {
-      const execDashboard = await this.fetchChart("/dashboard-executive");
+      const execDashboard = await this.fetchChart("/dashboard-executive", { heatmap_mode: this.heatmapMode });
       const split = this.splitExecutiveDashboard(execDashboard);
       await this.loadExecutiveUtilizationBranches();
       await this.loadExecutiveUtilizationChart();
@@ -1269,8 +1277,15 @@ createApp({
 
         <div class="exec-stacked-charts">
           <article class="card panel chart-panel exec-chart-panel">
-            <h3>Heatmapa rentowności portfela</h3>
-            <p class="panel-desc">Zysk i strata per klient i miesiąc.</p>
+            <div class="chart-header-row">
+              <div>
+                <h3>Heatmapa rentowności portfela</h3>
+                <p class="panel-desc">Zysk i strata per {{ heatmapMode === 'clients' ? 'klient' : 'dział' }} i miesiąc.</p>
+              </div>
+              <button type="button" class="cta compact heatmap-mode-btn" @click="toggleHeatmapMode">
+                Pokaż: {{ heatmapMode === 'clients' ? 'Działy' : 'Klientów' }}
+              </button>
+            </div>
             <div id="exec-chart-heatmap" class="plotly-container exec-plot"></div>
           </article>
           <article class="card panel chart-panel exec-chart-panel">

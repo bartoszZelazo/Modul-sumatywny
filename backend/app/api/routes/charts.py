@@ -885,6 +885,7 @@ def dashboard_executive(
     customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
+    heatmap_mode: str = Query(default="departments"),
     db: Session = Depends(get_db),
 ) -> Response:
     scope_customer_ids = _resolve_customer_ids(customer_id, customer_ids)
@@ -897,36 +898,148 @@ def dashboard_executive(
     revenue_df = revenue_df.copy()
     labor_df["service_label"] = labor_df["rodzaj_czynnosci_nazwa"].fillna(labor_df["rodzaj_czynnosci_id"]).astype(str)
 
-    labor_monthly = (
-        labor_df.assign(month=pd.to_datetime(labor_df["data"]).dt.to_period("M").dt.to_timestamp())
-        .groupby(["customer_id", "month"], as_index=False)["labor_cost"]
-        .sum()
-    )
-    revenue_monthly = (
-        revenue_df.assign(month=pd.to_datetime(revenue_df["period_date"]).dt.to_period("M").dt.to_timestamp())
-        .groupby(["customer_id", "month"], as_index=False)["revenue_net"]
-        .sum()
-    )
-    heatmap_df = labor_monthly.merge(revenue_monthly, on=["customer_id", "month"], how="outer").fillna(0.0)
-    heatmap_df["profit"] = heatmap_df["revenue_net"] - heatmap_df["labor_cost"]
-    pivot = heatmap_df.pivot(index="customer_id", columns="month", values="profit").fillna(0.0)
-    profit_values = pivot.values.astype(float)
-    max_abs_profit = max(float(abs(profit_values.min())), float(abs(profit_values.max())), 1.0)
+    labor_df["month"] = pd.to_datetime(labor_df["data"]).dt.to_period("M").dt.to_timestamp()
+    revenue_df["month"] = pd.to_datetime(revenue_df["period_date"]).dt.to_period("M").dt.to_timestamp()
+
+    if heatmap_mode == "departments":
+        labor_monthly = labor_df.groupby(["dzial", "month"], as_index=False)["labor_cost"].sum()
+        revenue_monthly = revenue_df.groupby("month", as_index=False)["revenue_net"].sum()
+        total_cost_monthly = (
+            labor_monthly.groupby("month", as_index=False)["labor_cost"].sum()
+            .rename(columns={"labor_cost": "total_cost"})
+        )
+        labor_monthly = labor_monthly.merge(total_cost_monthly, on="month", how="left")
+        labor_monthly = labor_monthly.merge(revenue_monthly, on="month", how="left").fillna(0.0)
+        labor_monthly["revenue_net"] = (
+            labor_monthly["revenue_net"] * labor_monthly["labor_cost"]
+            / labor_monthly["total_cost"].replace(0, pd.NA)
+        ).fillna(0.0)
+        labor_monthly["profit"] = labor_monthly["revenue_net"] - labor_monthly["labor_cost"]
+
+        all_months = sorted(labor_monthly["month"].unique())
+        all_rows = sorted(labor_monthly["dzial"].unique())
+        full_index = pd.MultiIndex.from_product([all_rows, all_months], names=["dzial", "month"])
+        labor_monthly = labor_monthly.set_index(["dzial", "month"]).reindex(full_index).reset_index()
+
+        # has_data: NaN po reindex = brak danych (PRZED fillna)
+        has_data_pivot = labor_monthly.pivot(index="dzial", columns="month", values="profit").notna()
+        labor_monthly["profit"] = labor_monthly["profit"].fillna(0.0)
+        pivot = labor_monthly.pivot(index="dzial", columns="month", values="profit")
+        y_labels = [str(r) for r in pivot.index]
+        y_title = "Dział"
+    else:
+        labor_monthly = labor_df.groupby(["customer_id", "month"], as_index=False)["labor_cost"].sum()
+        revenue_monthly = revenue_df.groupby(["customer_id", "month"], as_index=False)["revenue_net"].sum()
+
+        all_months = sorted(set(labor_monthly["month"].tolist() + revenue_monthly["month"].tolist()))
+        all_customers = sorted(set(labor_monthly["customer_id"].tolist() + revenue_monthly["customer_id"].tolist()))
+        full_index = pd.MultiIndex.from_product([all_customers, all_months], names=["customer_id", "month"])
+        heatmap_df = (
+            labor_monthly.set_index(["customer_id", "month"])
+            .join(revenue_monthly.set_index(["customer_id", "month"]), how="outer")
+            .reindex(full_index)
+        )
+        # has_data: True gdzie przynajmniej jedna kolumna nie jest NaN (PRZED fillna)
+        has_data_pivot = heatmap_df.notna().any(axis=1).unstack(level="month").fillna(False)
+        heatmap_df = heatmap_df.fillna(0.0).reset_index()
+        heatmap_df["profit"] = heatmap_df["revenue_net"] - heatmap_df["labor_cost"]
+        pivot = heatmap_df.pivot(index="customer_id", columns="month", values="profit")
+        y_labels = [f"Klient {idx}" for idx in pivot.index]
+        y_title = "Klient"
+
+    # Wyrównaj has_data_pivot do pivot (gwarantuje ten sam porządek wierszy i kolumn)
+    has_data_arr = has_data_pivot.reindex(index=pivot.index, columns=pivot.columns).fillna(False).values
+    profit_values_raw = pivot.values.astype(float)
+
+    real_values = profit_values_raw[has_data_arr]
+    max_abs_profit = max(float(abs(real_values).max()) if real_values.size > 0 else 1.0, 1.0)
+
+    # Sentinel poniżej zmin — komórki bez danych dostaną tę wartość.
+    # Colorscale rezerwuje dolne 20% skali (0.0–0.2) dla koloru szarego.
+    # Reszta skali (0.2–1.0) pokrywa zakres [-max_abs_profit, +max_abs_profit].
+    # Obliczenia: zmin_sentinel = -max_abs_profit * 1.5,
+    #   grey_end_frac = 0.5/2.5 = 0.2, zero_frac = 1.5/2.5 = 0.6
+    _SENTINEL = -max_abs_profit * 1.5
+    _GREY_FRAC = 0.2
+    _ZERO_FRAC = 0.6
+
+    pl_months_short = ["Sty", "Lut", "Mar", "Kwi", "Maj", "Cze", "Lip", "Sie", "Wrz", "Paź", "Lis", "Gru"]
+    x_labels = [f"{pl_months_short[col.month - 1]} {str(col.year)[-2:]}" for col in pivot.columns]
+
+    _MAX_LABEL = 18  # długość "Płace OFP Warszawa"
+    y_labels_full = y_labels
+
+    def _truncate_unique(labels: list[str], max_len: int) -> list[str]:
+        def _trunc(s: str, n: int) -> str:
+            return s if len(s) <= n else s[: n - 1] + "…"
+
+        result = [_trunc(lbl, max_len) for lbl in labels]
+        # Grupy duplikatów — wydłużaj prefiks aż każdy będzie unikalny
+        from collections import defaultdict
+        groups: dict = defaultdict(list)
+        for i, s in enumerate(result):
+            groups[s].append(i)
+        for indices in groups.values():
+            if len(indices) == 1:
+                continue
+            full_group = [labels[i] for i in indices]
+            cur_len = max_len
+            while cur_len <= max(len(f) for f in full_group):
+                cur_len += 1
+                candidates = [_trunc(f, cur_len) for f in full_group]
+                if len(set(candidates)) == len(full_group):
+                    for idx, candidate in zip(indices, candidates):
+                        result[idx] = candidate
+                    break
+        return result
+
+    y_labels_short = _truncate_unique(y_labels_full, _MAX_LABEL)
+
+    # z_values: sentinel dla brakujących, realna wartość dla obecnych
+    # customdata: [pełna_nazwa, tekst_hovera] — kontrolujemy co widać w tooltipie
+    n_rows, n_cols = profit_values_raw.shape
+    z_values = []
+    customdata_arr = []
+    for r in range(n_rows):
+        z_row, cd_row = [], []
+        for c in range(n_cols):
+            full_name = y_labels_full[r]
+            if has_data_arr[r, c]:
+                val = float(profit_values_raw[r, c])
+                z_row.append(val)
+                cd_row.append([full_name, f"{val:,.0f} PLN"])
+            else:
+                z_row.append(_SENTINEL)
+                cd_row.append([full_name, "Brak danych"])
+        z_values.append(z_row)
+        customdata_arr.append(cd_row)
+
     heatmap = go.Heatmap(
-        z=pivot.values.tolist(),
-        x=[col.strftime("%Y-%m") for col in pivot.columns],
-        y=[f"Klient {idx}" for idx in pivot.index],
+        z=z_values,
+        x=x_labels,
+        y=y_labels_short,
+        customdata=customdata_arr,
         colorscale=[
-            [0.0, "#b42318"],
-            [0.5, "#fef3c7"],
-            [1.0, "#15803d"],
+            [0.0,              "#d1d5db"],
+            [_GREY_FRAC - 0.001, "#d1d5db"],
+            [_GREY_FRAC,       "#b42318"],
+            [_ZERO_FRAC,       "#fef3c7"],
+            [1.0,              "#15803d"],
         ],
-        zmin=-max_abs_profit,
+        zmin=_SENTINEL,
         zmax=max_abs_profit,
-        zmid=0,
+        zauto=False,
         colorbar={"title": "Wynik (PLN)"},
+        xgap=2,
+        ygap=1,
         xaxis="x",
         yaxis="y",
+        hovertemplate=(
+            "<b>%{customdata[0]}</b><br>"
+            "Miesiąc: %{x}<br>"
+            "Wynik: %{customdata[1]}"
+            "<extra></extra>"
+        ),
     )
 
     service_costs = (
@@ -994,7 +1107,12 @@ def dashboard_executive(
         font=dict(color=BRAND_COLORS["text"]),
         margin=dict(l=40, r=20, t=80, b=40),
         xaxis=dict(domain=[0.0, 0.48], title="Miesiąc"),
-        yaxis=dict(domain=[0.0, 1.0], title="Klient"),
+        yaxis=dict(
+            domain=[0.0, 1.0],
+            title=y_title,
+            categoryorder="array",
+            categoryarray=y_labels_short,
+        ),
     )
     return Response(content=fig.to_json(), media_type="application/json")
 

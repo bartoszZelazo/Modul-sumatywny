@@ -1260,6 +1260,11 @@ input {
     padding: 0 14px;
 }
 
+.heatmap-mode-btn {
+    align-self: flex-start;
+    white-space: nowrap;
+}
+
 .select.compact {
     padding: 0 44px 0 14px;
 }
