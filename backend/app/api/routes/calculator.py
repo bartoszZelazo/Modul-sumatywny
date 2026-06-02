@@ -57,10 +57,10 @@ def _billing_model(raw_value: str | None) -> str:
     value = (raw_value or "").lower()
     if "kwota ustalona" in value:
         return "fixed"
-    if "x liczba osób" in value or "x ilość" in value:
-        return "unit"
     if "rh / szt" in value or "x ilość godzin" in value:
         return "hourly"
+    if "x liczba osób" in value or "x ilość" in value:
+        return "unit"
     if "opłata miesięczna" in value:
         return "subscription"
     return "mixed"
