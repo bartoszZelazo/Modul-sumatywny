@@ -71,7 +71,12 @@ createApp({
       },
       utilizationBranch: "",
       utilizationBranches: [],
+      utilizationPage: 1,
+      utilizationPageSize: 10,
+      utilizationTotalWorkers: 0,
       heatmapMode: "departments",
+      heatmapClientPage: 1,
+      heatmapClientPageSize: 25,
       utilizationSort: "hours_desc",
       utilizationSortOptions: [
         { value: "hours_desc", label: "Suma godzin ↓" },
@@ -301,6 +306,63 @@ createApp({
     utilizationDrillLabel() {
       if (!this.utilizationDrill.userId) return "";
       return this.utilizationDrill.userName || `Pracownik ${this.utilizationDrill.userId}`;
+    },
+
+    utilizationTotalPages() {
+      return Math.max(1, Math.ceil(this.utilizationTotalWorkers / this.utilizationPageSize));
+    },
+
+    utilizationPageStart() {
+      if (this.utilizationDrill.userId) return 0;
+      return (this.utilizationPage - 1) * this.utilizationPageSize + 1;
+    },
+
+    utilizationPageEnd() {
+      if (this.utilizationDrill.userId) return 0;
+      return Math.min(this.utilizationPage * this.utilizationPageSize, this.utilizationTotalWorkers || this.utilizationPage * this.utilizationPageSize);
+    },
+
+    utilizationPageLabel() {
+      if (this.utilizationDrill.userId) return "";
+      if (!this.utilizationTotalWorkers) return `${this.utilizationPageStart}-${this.utilizationPageEnd}`;
+      return `${this.utilizationPageStart}-${this.utilizationPageEnd} z ${this.utilizationTotalWorkers}`;
+    },
+
+    canGoUtilizationPrev() {
+      return !this.utilizationDrill.userId && this.utilizationPage > 1;
+    },
+
+    canGoUtilizationNext() {
+      return !this.utilizationDrill.userId && this.utilizationPage < this.utilizationTotalPages;
+    },
+
+    heatmapClientTotalPages() {
+      if (this.heatmapMode !== "clients") return 1;
+      return Math.max(1, Math.ceil(this.clients.length / this.heatmapClientPageSize));
+    },
+
+    heatmapClientPageStart() {
+      if (this.heatmapMode !== "clients" || !this.clients.length) return 0;
+      return (this.heatmapClientPage - 1) * this.heatmapClientPageSize + 1;
+    },
+
+    heatmapClientPageEnd() {
+      if (this.heatmapMode !== "clients" || !this.clients.length) return 0;
+      return Math.min(this.heatmapClientPage * this.heatmapClientPageSize, this.clients.length);
+    },
+
+    heatmapClientPageLabel() {
+      if (this.heatmapMode !== "clients") return "";
+      if (!this.clients.length) return "Brak klientów";
+      return `${this.heatmapClientPageStart}-${this.heatmapClientPageEnd} z ${this.clients.length}`;
+    },
+
+    canGoHeatmapClientPrev() {
+      return this.heatmapMode === "clients" && this.heatmapClientPage > 1;
+    },
+
+    canGoHeatmapClientNext() {
+      return this.heatmapMode === "clients" && this.heatmapClientPage < this.heatmapClientTotalPages;
     },
   },
 
@@ -612,6 +674,7 @@ createApp({
         periodEnd: this.filters.periodEnd,
         contractStatus: this.filters.contractStatus,
       };
+      this.heatmapClientPage = 1;
       this.utilizationDrill = { userId: null, userName: "" };
       this.chartsLoaded = { operational: false, manager: false, executive: false };
       await this.loadCoreData();
@@ -696,13 +759,39 @@ createApp({
 
     async toggleHeatmapMode() {
       this.heatmapMode = this.heatmapMode === "clients" ? "departments" : "clients";
-      const execDashboard = await this.fetchChart("/dashboard-executive", { heatmap_mode: this.heatmapMode });
+      if (this.heatmapMode === "clients") {
+        this.heatmapClientPage = 1;
+      }
+      await this.loadExecutiveHeatmap();
+    },
+
+    async loadExecutiveHeatmap() {
+      const params = { heatmap_mode: this.heatmapMode };
+      if (this.heatmapMode === "clients") {
+        this.heatmapClientPage = Math.min(this.heatmapClientPage, this.heatmapClientTotalPages);
+        params.heatmap_page = this.heatmapClientPage;
+      }
+      const execDashboard = await this.fetchChart("/dashboard-executive", params);
       const split = this.splitExecutiveDashboard(execDashboard);
       await this.renderPlot("exec-chart-heatmap", split.heatmap);
     },
 
+    async changeHeatmapClientPage(delta) {
+      if (this.heatmapMode !== "clients") return;
+      const nextPage = Math.min(
+        this.heatmapClientTotalPages,
+        Math.max(1, this.heatmapClientPage + delta),
+      );
+      if (nextPage === this.heatmapClientPage) return;
+      this.heatmapClientPage = nextPage;
+      await this.loadExecutiveHeatmap();
+    },
+
     async _loadExecutiveCharts() {
-      const execDashboard = await this.fetchChart("/dashboard-executive", { heatmap_mode: this.heatmapMode });
+      const execDashboard = await this.fetchChart("/dashboard-executive", {
+        heatmap_mode: this.heatmapMode,
+        ...(this.heatmapMode === "clients" ? { heatmap_page: this.heatmapClientPage } : {}),
+      });
       const split = this.splitExecutiveDashboard(execDashboard);
       await this.loadExecutiveUtilizationBranches();
       await this.loadExecutiveUtilizationChart();
@@ -725,7 +814,14 @@ createApp({
       if (this.utilizationDrill.userId) params.drill_user_id = this.utilizationDrill.userId;
       if (this.utilizationBranch) params.branch = this.utilizationBranch;
       if (this.utilizationSort) params.sort_by = this.utilizationSort;
+      if (!this.utilizationDrill.userId) params.utilization_page = this.utilizationPage;
       const figure = await this.fetchChart("/stacked-utilization", params);
+      const meta = figure?.layout?.meta || {};
+      if (!this.utilizationDrill.userId) {
+        this.utilizationPageSize = this.toNumber(meta.page_size) || 15;
+        this.utilizationTotalWorkers = this.toNumber(meta.total_workers) || 0;
+        this.utilizationPage = Math.min(Math.max(1, this.utilizationPage), this.toNumber(meta.total_pages) || 1);
+      }
       await this.renderPlot("exec-chart-utilization", figure);
       const el = document.getElementById("exec-chart-utilization");
       if (!el || el.__utilizationClickBound || !el.on) return;
@@ -751,10 +847,23 @@ createApp({
 
     async changeExecutiveUtilizationBranch() {
       this.utilizationDrill = { userId: null, userName: "" };
+      this.utilizationPage = 1;
       await this.loadExecutiveUtilizationChart();
     },
 
     async changeExecutiveUtilizationSort() {
+      this.utilizationPage = 1;
+      await this.loadExecutiveUtilizationChart();
+    },
+
+    async changeExecutiveUtilizationPage(delta) {
+      if (this.utilizationDrill.userId) return;
+      const nextPage = Math.min(
+        this.utilizationTotalPages,
+        Math.max(1, this.utilizationPage + delta),
+      );
+      if (nextPage === this.utilizationPage) return;
+      this.utilizationPage = nextPage;
       await this.loadExecutiveUtilizationChart();
     },
 
@@ -1282,9 +1391,32 @@ createApp({
                 <h3>Heatmapa rentowności portfela</h3>
                 <p class="panel-desc">Zysk i strata per {{ heatmapMode === 'clients' ? 'klient' : 'dział' }} i miesiąc.</p>
               </div>
-              <button type="button" class="cta compact heatmap-mode-btn" @click="toggleHeatmapMode">
-                Pokaż: {{ heatmapMode === 'clients' ? 'Działy' : 'Klientów' }}
-              </button>
+              <div class="dashboard-controls">
+                <span v-if="heatmapMode === 'clients'" class="chart-scope-pill">{{ heatmapClientPageLabel }}</span>
+                <button
+                  v-if="heatmapMode === 'clients'"
+                  type="button"
+                  class="cta compact"
+                  @click="changeHeatmapClientPage(-1)"
+                  :disabled="!canGoHeatmapClientPrev"
+                  aria-label="Poprzednia strona klientów"
+                >
+                  ←
+                </button>
+                <button
+                  v-if="heatmapMode === 'clients'"
+                  type="button"
+                  class="cta compact"
+                  @click="changeHeatmapClientPage(1)"
+                  :disabled="!canGoHeatmapClientNext"
+                  aria-label="Następna strona klientów"
+                >
+                  →
+                </button>
+                <button type="button" class="cta compact heatmap-mode-btn" @click="toggleHeatmapMode">
+                  Pokaż: {{ heatmapMode === 'clients' ? 'Działy' : 'Klientów' }}
+                </button>
+              </div>
             </div>
             <div id="exec-chart-heatmap" class="plotly-container exec-plot"></div>
           </article>
@@ -1401,6 +1533,30 @@ createApp({
               </p>
             </div>
             <div class="utilization-controls">
+              <div v-if="!utilizationDrill.userId" class="utilization-branch-field">
+                <label class="input-label">Strona</label>
+                <div class="dashboard-controls utilization-page-controls">
+                  <span class="chart-scope-pill">{{ utilizationPageLabel }}</span>
+                  <button
+                    type="button"
+                    class="cta compact"
+                    @click="changeExecutiveUtilizationPage(-1)"
+                    :disabled="!canGoUtilizationPrev"
+                    aria-label="Poprzednia strona pracowników"
+                  >
+                    ←
+                  </button>
+                  <button
+                    type="button"
+                    class="cta compact"
+                    @click="changeExecutiveUtilizationPage(1)"
+                    :disabled="!canGoUtilizationNext"
+                    aria-label="Następna strona pracowników"
+                  >
+                    →
+                  </button>
+                </div>
+              </div>
               <div class="utilization-branch-field">
                 <label class="input-label">Oddział pracownika</label>
                 <div class="select-wrap utilization-branch-select">

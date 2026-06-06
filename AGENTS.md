@@ -120,7 +120,7 @@ POST /api/v1/projection                        # predykcja rentowności kontrakt
 
 GET  /api/charts/waterfall-profitability       # PLOTLY JSON
 GET  /api/charts/stacked-utilization           # wykres struktury czasu per pracownik/usługa
-                                               # ?branch= ?drill_user_id= ?sort_by=
+                                               # ?branch= ?drill_user_id= ?sort_by= ?utilization_page=1..N
 GET  /api/charts/stacked-utilization-branches  # lista działów (JSON {branches:[...]})
 GET  /api/charts/inflation-simulation          # ?inflation_rate=&months=
 GET  /api/charts/stacked-revenue-cost-top10
@@ -129,6 +129,7 @@ GET  /api/charts/dashboard-operational         # { left, right } — dwa figury 
 GET  /api/charts/dashboard-manager             # split w JS (splitManagerDashboard)
 GET  /api/charts/dashboard-executive           # split w JS (splitExecutiveDashboard)
                                                # ?heatmap_mode=departments|clients (domyślnie: departments)
+                                               # ?heatmap_page=1..N (tylko heatmap_mode=clients, 25 klientów na stronę)
 GET  /api/charts/bullet-progress
 
 GET  /admin                                    # listy tabel administracyjnych

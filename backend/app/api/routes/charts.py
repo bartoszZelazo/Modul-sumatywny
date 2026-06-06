@@ -235,6 +235,7 @@ def _stacked_utilization_figure(
     labor_df: pd.DataFrame,
     drill_user_id: int | None = None,
     sort_by: str = "hours_desc",
+    utilization_page: int = 1,
 ) -> go.Figure:
     palette = px.colors.qualitative.Plotly
 
@@ -249,10 +250,10 @@ def _stacked_utilization_figure(
             client_count=("customer_id", "nunique"),
         )
         top_client_hours = (
-            utilization_df.groupby(["prac_id", "customer_id"], as_index=False)["hours"].sum()
+            utilization_df.groupby(["prac_id", "customer_id", "klient"], as_index=False)["hours"].sum()
             .sort_values("hours", ascending=False)
-            .drop_duplicates("prac_id")[["prac_id", "hours"]]
-            .rename(columns={"hours": "top_client_hours"})
+            .drop_duplicates("prac_id")[["prac_id", "klient", "hours"]]
+            .rename(columns={"klient": "top_client_label", "hours": "top_client_hours"})
         )
         worker_stats = worker_stats.merge(top_client_hours, on="prac_id", how="left")
         worker_stats["top_client_share"] = (worker_stats["top_client_hours"] / worker_stats["hours"]).fillna(0.0)
@@ -266,7 +267,7 @@ def _stacked_utilization_figure(
             .drop_duplicates("prac_id")[["prac_id", "dzial"]]
         )
         worker_stats = worker_stats.merge(dzial_per_worker, on="prac_id", how="left")
-        worker_stats = worker_stats.fillna({"cost": 0.0, "dzial": "", "top_client_hours": 0.0})
+        worker_stats = worker_stats.fillna({"cost": 0.0, "dzial": "", "top_client_hours": 0.0, "top_client_label": "Brak danych"})
 
         _pl = str.maketrans("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ", "acelnoszzACELNOSZZ")
         worker_stats["pracownik_sort"] = worker_stats["pracownik"].str.translate(_pl).str.lower()
@@ -287,26 +288,67 @@ def _stacked_utilization_figure(
         cols, asc = sort_map.get(sort_by, sort_map["hours_desc"])
         sorted_workers = worker_stats.sort_values(cols, ascending=asc).reset_index(drop=True)
 
-        # Plotly horizontal bar: categoryarray[0] = dół wykresu, ostatni = góra.
-        # Żeby TOP sortowania był na górze, odwracamy listę przy przekazywaniu do yaxis.
-        display_order = sorted_workers.apply(
-            lambda r: f"{r['pracownik']} ({int(r['prac_id'])})", axis=1
-        ).tolist()
+        page_size = 10
+        total_workers = len(sorted_workers)
+        total_pages = max(1, (total_workers + page_size - 1) // page_size)
+        current_page = min(utilization_page, total_pages)
+        page_start = (current_page - 1) * page_size
+        page_workers = sorted_workers.iloc[page_start : page_start + page_size].copy()
+        page_workers["worker_display"] = page_workers.apply(lambda r: f"{r['pracownik']} ({int(r['prac_id'])})", axis=1)
 
-        prac_ids_ordered = sorted_workers["prac_id"].tolist()
-        utilization_df = utilization_df[utilization_df["prac_id"].isin(prac_ids_ordered)].copy()
-        utilization_df["worker_display"] = (
-            utilization_df["pracownik"] + " (" + utilization_df["prac_id"].astype(int).astype(str) + ")"
+        worker_colors = ["#ff6a1a" if index % 2 == 0 else "#ff8a4c" for index in range(len(page_workers))]
+        page_workers["bar_color"] = worker_colors
+        page_workers["top_client_label"] = page_workers["top_client_label"].fillna("Brak danych")
+        page_workers["top_client_hours"] = page_workers["top_client_hours"].fillna(0.0)
+        page_workers["top_client_share_pct"] = (page_workers["top_client_share"] * 100.0).fillna(0.0)
+        page_workers["hours_per_client"] = page_workers.apply(
+            lambda row: row["hours"] / row["client_count"] if row["client_count"] else 0.0,
+            axis=1,
         )
-        utilization_df["segment_label"] = utilization_df["klient"]
 
-        stacked_df = utilization_df.groupby(["prac_id", "worker_display", "segment_label"], as_index=False)["hours"].sum()
+        fig = go.Figure()
+        fig.add_trace(
+            go.Bar(
+                orientation="h",
+                x=page_workers["hours"].tolist(),
+                y=page_workers["worker_display"].tolist(),
+                text=page_workers["hours"],
+                texttemplate="%{text:.2f} h",
+                textposition="outside",
+                cliponaxis=False,
+                marker_color=page_workers["bar_color"].tolist(),
+                customdata=page_workers[
+                    [
+                        "prac_id",
+                        "pracownik",
+                        "hours",
+                        "client_count",
+                        "top_client_label",
+                        "top_client_hours",
+                        "top_client_share_pct",
+                        "cost",
+                        "dzial",
+                    ]
+                ].values.tolist(),
+                hovertemplate=(
+                    "<b>%{customdata[1]}</b><br>"
+                    "ID pracownika: %{customdata[0]}<br>"
+                    "Suma godzin: %{customdata[2]:.2f} h<br>"
+                    "Liczba klientów: %{customdata[3]}<br>"
+                    "Największy klient: %{customdata[4]} (%{customdata[5]:.2f} h, %{customdata[6]:.1f}%)<br>"
+                    "Koszt pracy: %{customdata[7]:,.2f} PLN<br>"
+                    "Dział: %{customdata[8]}<extra></extra>"
+                ),
+                name="Pracownik",
+                showlegend=False,
+            )
+        )
 
-        # y_labels w kolejności dla słownika lookup; categoryarray odwrócone (TOP sortowania = góra wykresu)
-        y_labels = display_order
-        y_axis_order = list(reversed(display_order))
+        y_labels = page_workers["worker_display"].tolist()
+        y_axis_order = list(reversed(y_labels))
         id_field = "prac_id"
-        subtitle = " "
+        page_end = min(page_start + page_size, total_workers)
+        subtitle = f""
         x_axis_title = "Godziny"
         y_axis_title = "Pracownik"
     else:
@@ -332,31 +374,30 @@ def _stacked_utilization_figure(
 
         stacked_df = detail_df.groupby(["czynnosc_id", "service_display", "segment_label"], as_index=False)["hours"].sum()
         y_labels = top_services["service_label"].tolist()
-        y_field = "service_label"
         id_field = "czynnosc_id"
         subtitle = "Szczegół usług dla wybranego pracownika, bez podziału na oddziały."
         x_axis_title = "Godziny"
         y_axis_title = "Usługa"
 
-    display_field = "worker_display" if drill_user_id is None else "service_display"
-    segment_labels = list(dict.fromkeys(stacked_df["segment_label"].tolist()))
-    fig = go.Figure()
-    for index, segment_label in enumerate(segment_labels):
-        segment_df = stacked_df[stacked_df["segment_label"] == segment_label].copy()
-        x_lookup = segment_df.set_index(display_field)["hours"].to_dict()
-        id_lookup = segment_df.drop_duplicates(subset=[display_field]).set_index(display_field)[id_field].to_dict()
-        customdata = [[id_lookup.get(label), label, segment_label] for label in y_labels]
-        fig.add_trace(
-            go.Bar(
-                orientation="h",
-                x=[float(x_lookup.get(label, 0.0)) for label in y_labels],
-                y=y_labels,
-                name=str(segment_label),
-                marker_color=palette[index % len(palette)],
-                customdata=customdata,
-                hovertemplate="<b>%{y}</b><br>Klient: %{customdata[2]}<br>Godziny: %{x:.2f} h<extra></extra>",
+        display_field = "service_display"
+        segment_labels = list(dict.fromkeys(stacked_df["segment_label"].tolist()))
+        fig = go.Figure()
+        for index, segment_label in enumerate(segment_labels):
+            segment_df = stacked_df[stacked_df["segment_label"] == segment_label].copy()
+            x_lookup = segment_df.set_index(display_field)["hours"].to_dict()
+            id_lookup = segment_df.drop_duplicates(subset=[display_field]).set_index(display_field)[id_field].to_dict()
+            customdata = [[id_lookup.get(label), label, segment_label] for label in y_labels]
+            fig.add_trace(
+                go.Bar(
+                    orientation="h",
+                    x=[float(x_lookup.get(label, 0.0)) for label in y_labels],
+                    y=y_labels,
+                    name=str(segment_label),
+                    marker_color=palette[index % len(palette)],
+                    customdata=customdata,
+                    hovertemplate="<b>%{y}</b><br>Klient: %{customdata[2]}<br>Godziny: %{x:.2f} h<extra></extra>",
+                )
             )
-        )
 
     height = max(420, 32 * len(y_labels) + 140)
 
@@ -387,6 +428,15 @@ def _stacked_utilization_figure(
             )
         ],
     )
+    if drill_user_id is None:
+        fig.update_layout(
+            meta={
+                "page_size": page_size,
+                "current_page": current_page,
+                "total_pages": total_pages,
+                "total_workers": total_workers,
+            }
+        )
     return fig
 
 
@@ -399,13 +449,14 @@ def stacked_utilization(
     branch: str | None = Query(default=None),
     drill_user_id: int | None = Query(default=None),
     sort_by: str = Query(default="hours_desc"),
+    utilization_page: int = Query(default=1, ge=1),
     db: Session = Depends(get_db),
 ) -> Response:
     labor_df = _labor_dataframe(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids), branch)
     if labor_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych ewidencji czasu do wykresu wykorzystania.")
 
-    fig = _stacked_utilization_figure(labor_df, drill_user_id, sort_by)
+    fig = _stacked_utilization_figure(labor_df, drill_user_id, sort_by, utilization_page)
     return Response(content=fig.to_json(), media_type="application/json")
 
 
@@ -886,6 +937,7 @@ def dashboard_executive(
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     heatmap_mode: str = Query(default="departments"),
+    heatmap_page: int = Query(default=1, ge=1),
     db: Session = Depends(get_db),
 ) -> Response:
     scope_customer_ids = _resolve_customer_ids(customer_id, customer_ids)
@@ -933,7 +985,14 @@ def dashboard_executive(
 
         all_months = sorted(set(labor_monthly["month"].tolist() + revenue_monthly["month"].tolist()))
         all_customers = sorted(set(labor_monthly["customer_id"].tolist() + revenue_monthly["customer_id"].tolist()))
-        full_index = pd.MultiIndex.from_product([all_customers, all_months], names=["customer_id", "month"])
+        page_size = 25
+        total_customers = len(all_customers)
+        total_pages = max(1, (total_customers + page_size - 1) // page_size)
+        current_page = min(heatmap_page, total_pages)
+        page_start = (current_page - 1) * page_size
+        page_customers = all_customers[page_start : page_start + page_size]
+
+        full_index = pd.MultiIndex.from_product([page_customers, all_months], names=["customer_id", "month"])
         heatmap_df = (
             labor_monthly.set_index(["customer_id", "month"])
             .join(revenue_monthly.set_index(["customer_id", "month"]), how="outer")
@@ -1114,6 +1173,17 @@ def dashboard_executive(
             categoryarray=y_labels_short,
         ),
     )
+    if heatmap_mode != "departments":
+        page_end = min(page_start + page_size, total_customers)
+        fig.add_annotation(
+            x=0.24,
+            y=1.12,
+            xref="paper",
+            yref="paper",
+            showarrow=False,
+            text=f"Klienci {page_start + 1}-{page_end} z {total_customers}",
+            font=dict(size=12, color=BRAND_COLORS["text"]),
+        )
     return Response(content=fig.to_json(), media_type="application/json")
 
 
