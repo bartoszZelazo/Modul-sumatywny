@@ -2314,6 +2314,20 @@ input {
     bottom: 0 !important;
 }
 
+.table-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin-top: 12px;
+}
+
+.table-pagination .pagination-info {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--muted);
+}
+
 /* ═══════════════════════════════════════════════════════════
    EMPTY STATE
    ═══════════════════════════════════════════════════════════ */

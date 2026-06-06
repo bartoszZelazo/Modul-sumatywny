@@ -53,6 +53,9 @@ createApp({
       varianceTopN: 12,
       topNOptions: [5, 8, 10, 15, 20, 30, 50],
 
+      managerTablePage: 1,
+      managerTablePageSize: 50,
+
       projectionLoading: false,
       projectionResult: null,
       projectionSyncTimer: null,
@@ -251,6 +254,14 @@ createApp({
       return rows;
     },
 
+    managerTablePageCount() {
+      return Math.max(1, Math.ceil(this.managerTableRows.length / this.managerTablePageSize));
+    },
+    managerTablePageRows() {
+      const start = (this.managerTablePage - 1) * this.managerTablePageSize;
+      return this.managerTableRows.slice(start, start + this.managerTablePageSize);
+    },
+
     execKpis() {
       const scope = this.filteredClients;
       const scopedAlerts = this.appliedFilters.customerIds.length
@@ -395,6 +406,15 @@ createApp({
       deep: true,
       handler() {
         this.scheduleProjectionSync();
+      },
+    },
+    "filters.contractStatus"() {
+      this.managerTablePage = 1;
+    },
+    managerSort: {
+      deep: true,
+      handler() {
+        this.managerTablePage = 1;
       },
     },
   },
@@ -1435,7 +1455,8 @@ createApp({
             <div>
               <h3>Rentowność portfela - tabela szczegółowa</h3>
               <p class="panel-desc">
-                Wyświetlono: <strong>{{ managerTableRows.length }}</strong> z {{ filteredClients.length }} klientów.
+                Strona {{ managerTablePage }}/{{ managerTablePageCount }} —
+                <strong>{{ managerTablePageRows.length }}</strong> z {{ managerTableRows.length }} pasujących ({{ filteredClients.length }} łącznie).
               </p>
             </div>
             <div class="table-local-filters">
@@ -1466,7 +1487,7 @@ createApp({
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="row in managerTableRows" :key="row.key">
+                <tr v-for="row in managerTablePageRows" :key="row.key">
                   <td><strong>{{ row.label }}</strong></td>
                   <td class="num-cell">{{ formatCurrency(row.revenue_net) }}</td>
                   <td class="num-cell">{{ formatCurrency(row.total_cost) }}</td>
@@ -1483,6 +1504,11 @@ createApp({
                 </tr>
               </tbody>
             </table>
+          </div>
+          <div class="table-pagination" v-if="managerTablePageCount > 1">
+            <button class="select compact" :disabled="managerTablePage <= 1" @click="managerTablePage--">‹ Poprzednia</button>
+            <span class="pagination-info">Strona {{ managerTablePage }} z {{ managerTablePageCount }}</span>
+            <button class="select compact" :disabled="managerTablePage >= managerTablePageCount" @click="managerTablePage++">Następna ›</button>
           </div>
         </article>
 
