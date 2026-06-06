@@ -126,7 +126,7 @@ GET  /api/charts/stacked-utilization           # wykres struktury czasu per prac
 GET  /api/charts/stacked-utilization-branches  # lista działów (JSON {branches:[...]})
 GET  /api/charts/inflation-simulation          # ?inflation_rate=&months= (UWAGA: nieużywany przez UI, patrz §9)
 GET  /api/charts/stacked-revenue-cost-top10    # ?top_n=3..100 (domyślnie 10)
-GET  /api/charts/margin-variance               # ?top_n=3..100 (domyślnie 12); oś X = NAZWY klientów (customer.name + ID), nie surowe ID
+GET  /api/charts/margin-variance               # ?top_n=3..100 (domyślnie 12); oś X = ID klienta, hover = nazwa (customer.name + ID)
 GET  /api/charts/dashboard-operational         # { left, right } — dwa figury osobno
 GET  /api/charts/dashboard-manager             # split w JS (splitManagerDashboard)
 GET  /api/charts/dashboard-executive           # split w JS (splitExecutiveDashboard)
@@ -219,7 +219,7 @@ GET  /admin/customers, /admin/services
 - **Heatmapa zarządcza** — tryb klientów / działów (przycisk), szare komórki = brak danych (sentinel colorscale), pionowe linie między miesiącami (xgap=2), polskie skróty miesięcy, truncate_unique dla długich nazw działów
 - Polskie UI w Plotly (modebar, tooltipy) przez `plotly-locale-pl-latest.js`
 - **Regulowany TOP N** (selektor 5–50) dla `stacked-top10` i `margin-variance` w widoku managerskim (`top10N`/`varianceTopN` → `reloadTop10`/`reloadVariance`)
-- **Margin-variance etykietuje oś X nazwami klientów** (`customer.name (ID)`), hover = pełna nazwa
+- **Margin-variance: oś X = ID klienta**, hover = pełna nazwa (`customer.name (ID …)`)
 - **Tabela managerska paginowana** (50/stronę, `managerTablePageRows`/`managerTablePageCount`); strona resetuje się przy zmianie filtra marży lub sortowania
 
 **Świadome uproszczenia / fake dane:**

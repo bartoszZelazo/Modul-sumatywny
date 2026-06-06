@@ -660,14 +660,7 @@ def margin_variance(
 
     top = merged.sort_values("revenue_net", ascending=False).head(top_n)
 
-    def _client_axis_label(name: str, cid: int) -> str:
-        base = name if len(name) <= 18 else f"{name[:17]}…"
-        return f"{base} ({cid})"
-
-    x_labels = [
-        _client_axis_label(str(n), int(c))
-        for n, c in zip(top["customer_name"], top["customer_id"])
-    ]
+    x_labels = [str(int(c)) for c in top["customer_id"]]
     full_names = [f"{n} (ID {int(c)})" for n, c in zip(top["customer_name"], top["customer_id"])]
     fig = go.Figure()
     fig.add_trace(
@@ -693,7 +686,7 @@ def margin_variance(
     fig.update_layout(
         template="plotly_white",
         barmode="group",
-        xaxis=dict(title="Klient", automargin=True),
+        xaxis=dict(title="ID klienta", automargin=True),
         yaxis_title="Marża (%)",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
