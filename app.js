@@ -49,6 +49,10 @@ createApp({
 
       managerSort: { col: "revenue_net", dir: "desc" },
 
+      top10N: 10,
+      varianceTopN: 12,
+      topNOptions: [5, 8, 10, 15, 20, 30, 50],
+
       projectionLoading: false,
       projectionResult: null,
       projectionSyncTimer: null,
@@ -774,8 +778,8 @@ createApp({
     async _loadManagerCharts() {
       const managerDashboardPromise = this.fetchChart("/dashboard-manager");
       await this._renderBatch([
-        { id: "mgr-chart-stacked", req: this.fetchChart("/stacked-revenue-cost-top10") },
-        { id: "mgr-chart-variance", req: this.fetchChart("/margin-variance") },
+        { id: "mgr-chart-stacked", req: this.fetchChart("/stacked-revenue-cost-top10", { top_n: this.top10N }) },
+        { id: "mgr-chart-variance", req: this.fetchChart("/margin-variance", { top_n: this.varianceTopN }) },
       ]);
       const managerDashboard = await managerDashboardPromise;
       const split = this.splitManagerDashboard(managerDashboard);
@@ -942,6 +946,15 @@ createApp({
     sortIcon(col) {
       if (this.managerSort.col !== col) return "↕";
       return this.managerSort.dir === "asc" ? "↑" : "↓";
+    },
+
+    async reloadTop10() {
+      const fig = await this.fetchChart("/stacked-revenue-cost-top10", { top_n: this.top10N });
+      await this.renderPlot("mgr-chart-stacked", fig);
+    },
+    async reloadVariance() {
+      const fig = await this.fetchChart("/margin-variance", { top_n: this.varianceTopN });
+      await this.renderPlot("mgr-chart-variance", fig);
     },
 
     async runProjection() {
@@ -1280,6 +1293,14 @@ createApp({
                 {{ appliedScopeLabel.text }}
               </div>
             </div>
+            <div class="filter-group">
+              <label class="filter-label">Liczba klientów (TOP N)</label>
+              <div class="select-wrap">
+                <select class="select compact" v-model.number="top10N" @change="reloadTop10">
+                  <option v-for="n in topNOptions" :key="n" :value="n">{{ n }}</option>
+                </select>
+              </div>
+            </div>
             <div id="mgr-chart-stacked" class="plotly-container compact-plot"></div>
           </article>
           <article class="card panel chart-panel">
@@ -1293,6 +1314,14 @@ createApp({
               >
                 <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
                 {{ appliedScopeLabel.text }}
+              </div>
+            </div>
+            <div class="filter-group">
+              <label class="filter-label">Liczba klientów (TOP N)</label>
+              <div class="select-wrap">
+                <select class="select compact" v-model.number="varianceTopN" @change="reloadVariance">
+                  <option v-for="n in topNOptions" :key="n" :value="n">{{ n }}</option>
+                </select>
               </div>
             </div>
             <div id="mgr-chart-variance" class="plotly-container compact-plot"></div>
