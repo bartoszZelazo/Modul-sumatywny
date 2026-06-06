@@ -1054,24 +1054,32 @@ def dashboard_executive(
 
     y_labels_short = _truncate_unique(y_labels_full, _MAX_LABEL)
 
-    # z_values: sentinel dla brakujących, realna wartość dla obecnych
+    # z_values: realna wartość dla obecnych, brak koloru dla brakujących
     # customdata: [pełna_nazwa, tekst_hovera] — kontrolujemy co widać w tooltipie
     n_rows, n_cols = profit_values_raw.shape
     z_values = []
+    z_missing = []
     customdata_arr = []
+    customdata_missing = []
     for r in range(n_rows):
-        z_row, cd_row = [], []
+        z_row, zm_row, cd_row, cd_m_row = [], [], [], []
         for c in range(n_cols):
             full_name = y_labels_full[r]
             if has_data_arr[r, c]:
                 val = float(profit_values_raw[r, c])
                 z_row.append(val)
+                zm_row.append(None)
                 cd_row.append([full_name, f"{val:,.0f} PLN"])
+                cd_m_row.append([None, None])
             else:
-                z_row.append(_SENTINEL)
-                cd_row.append([full_name, "Brak danych"])
+                z_row.append(None)
+                zm_row.append(1)
+                cd_row.append([None, None])
+                cd_m_row.append([full_name, "Brak danych"])
         z_values.append(z_row)
+        z_missing.append(zm_row)
         customdata_arr.append(cd_row)
+        customdata_missing.append(cd_m_row)
 
     heatmap = go.Heatmap(
         z=z_values,
@@ -1079,17 +1087,37 @@ def dashboard_executive(
         y=y_labels_short,
         customdata=customdata_arr,
         colorscale=[
-            [0.0,              "#d1d5db"],
-            [_GREY_FRAC - 0.001, "#d1d5db"],
-            [_GREY_FRAC,       "#b42318"],
-            [_ZERO_FRAC,       "#fef3c7"],
-            [1.0,              "#15803d"],
+            [0.0, "#b42318"],
+            [0.5, "#fef3c7"],
+            [1.0, "#15803d"],
         ],
-        zmin=_SENTINEL,
+        zmin=-max_abs_profit,
         zmax=max_abs_profit,
         zauto=False,
         showlegend=False,
         colorbar={"title": {"text": "Wynik (PLN)<br><span style='font-size:10px'>Szary = brak danych</span>"}},
+        xgap=2,
+        ygap=1,
+        xaxis="x",
+        yaxis="y",
+        hovertemplate=(
+            "<b>%{customdata[0]}</b><br>"
+            "Miesiąc: %{x}<br>"
+            "Wynik: %{customdata[1]}"
+            "<extra></extra>"
+        ),
+    )
+
+    missing_heatmap = go.Heatmap(
+        z=z_missing,
+        x=x_labels,
+        y=y_labels_short,
+        customdata=customdata_missing,
+        colorscale=[[0.0, "#d1d5db"], [1.0, "#d1d5db"]],
+        zmin=0,
+        zmax=1,
+        showscale=False,
+        showlegend=False,
         xgap=2,
         ygap=1,
         xaxis="x",
@@ -1158,6 +1186,7 @@ def dashboard_executive(
 
     fig = go.Figure()
     fig.add_trace(heatmap)
+    fig.add_trace(missing_heatmap)
     fig.add_trace(scatter)
     fig.update_layout(
         template="plotly_white",
