@@ -953,6 +953,11 @@ def dashboard_executive(
     labor_df["month"] = pd.to_datetime(labor_df["data"]).dt.to_period("M").dt.to_timestamp()
     revenue_df["month"] = pd.to_datetime(revenue_df["period_date"]).dt.to_period("M").dt.to_timestamp()
 
+    page_size = 25
+    current_page = 1
+    total_pages = 1
+    total_items = 0
+
     if heatmap_mode == "departments":
         labor_monthly = labor_df.groupby(["dzial", "month"], as_index=False)["labor_cost"].sum()
         revenue_monthly = revenue_df.groupby("month", as_index=False)["revenue_net"].sum()
@@ -970,7 +975,13 @@ def dashboard_executive(
 
         all_months = sorted(labor_monthly["month"].unique())
         all_rows = sorted(labor_monthly["dzial"].unique())
-        full_index = pd.MultiIndex.from_product([all_rows, all_months], names=["dzial", "month"])
+        total_items = len(all_rows)
+        page_size = 10
+        total_pages = max(1, (total_items + page_size - 1) // page_size)
+        current_page = min(heatmap_page, total_pages)
+        page_start = (current_page - 1) * page_size
+        page_rows = all_rows[page_start : page_start + page_size]
+        full_index = pd.MultiIndex.from_product([page_rows, all_months], names=["dzial", "month"])
         labor_monthly = labor_monthly.set_index(["dzial", "month"]).reindex(full_index).reset_index()
 
         # has_data: NaN po reindex = brak danych (PRZED fillna)
@@ -985,9 +996,9 @@ def dashboard_executive(
 
         all_months = sorted(set(labor_monthly["month"].tolist() + revenue_monthly["month"].tolist()))
         all_customers = sorted(set(labor_monthly["customer_id"].tolist() + revenue_monthly["customer_id"].tolist()))
+        total_items = len(all_customers)
         page_size = 25
-        total_customers = len(all_customers)
-        total_pages = max(1, (total_customers + page_size - 1) // page_size)
+        total_pages = max(1, (total_items + page_size - 1) // page_size)
         current_page = min(heatmap_page, total_pages)
         page_start = (current_page - 1) * page_size
         page_customers = all_customers[page_start : page_start + page_size]
@@ -1025,7 +1036,7 @@ def dashboard_executive(
     pl_months_short = ["Sty", "Lut", "Mar", "Kwi", "Maj", "Cze", "Lip", "Sie", "Wrz", "Paź", "Lis", "Gru"]
     x_labels = [f"{pl_months_short[col.month - 1]} {str(col.year)[-2:]}" for col in pivot.columns]
 
-    _MAX_LABEL = 18  # długość "Płace OFP Warszawa"
+    _MAX_LABEL = 18  # skrócona etykieta osi Y; pełna nazwa jest w hoverze
     y_labels_full = y_labels
 
     def _truncate_unique(labels: list[str], max_len: int) -> list[str]:
@@ -1190,19 +1201,16 @@ def dashboard_executive(
             title=y_title,
             categoryorder="array",
             categoryarray=y_labels_short,
+            ticklabelstandoff=14,
         ),
+        meta={
+            "heatmapMode": heatmap_mode,
+            "currentPage": current_page,
+            "totalPages": total_pages,
+            "totalItems": total_items,
+            "pageSize": page_size,
+        },
     )
-    if heatmap_mode != "departments":
-        page_end = min(page_start + page_size, total_customers)
-        fig.add_annotation(
-            x=0.24,
-            y=1.12,
-            xref="paper",
-            yref="paper",
-            showarrow=False,
-            text=f"Klienci {page_start + 1}-{page_end} z {total_customers}",
-            font=dict(size=12, color=BRAND_COLORS["text"]),
-        )
     return Response(content=fig.to_json(), media_type="application/json")
 
 

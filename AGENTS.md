@@ -129,7 +129,7 @@ GET  /api/charts/dashboard-operational         # { left, right } — dwa figury 
 GET  /api/charts/dashboard-manager             # split w JS (splitManagerDashboard)
 GET  /api/charts/dashboard-executive           # split w JS (splitExecutiveDashboard)
                                                # ?heatmap_mode=departments|clients (domyślnie: departments)
-                                               # ?heatmap_page=1..N (tylko heatmap_mode=clients, 25 klientów na stronę)
+                                               # ?heatmap_page=1..N (obie tryby; clients = 25 / strona, departments = 10 / strona)
 GET  /api/charts/bullet-progress
 
 GET  /admin                                    # listy tabel administracyjnych

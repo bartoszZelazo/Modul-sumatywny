@@ -77,6 +77,16 @@ createApp({
       heatmapMode: "departments",
       heatmapClientPage: 1,
       heatmapClientPageSize: 25,
+      heatmapPagesByMode: {
+        departments: 1,
+        clients: 1,
+      },
+      heatmapPageMeta: {
+        currentPage: 1,
+        totalPages: 1,
+        totalItems: 0,
+        pageSize: 25,
+      },
       utilizationSort: "hours_desc",
       utilizationSortOptions: [
         { value: "hours_desc", label: "Suma godzin ↓" },
@@ -337,32 +347,35 @@ createApp({
     },
 
     heatmapClientTotalPages() {
-      if (this.heatmapMode !== "clients") return 1;
-      return Math.max(1, Math.ceil(this.clients.length / this.heatmapClientPageSize));
+      return Math.max(1, this.toNumber(this.heatmapPageMeta.totalPages) || 1);
     },
 
     heatmapClientPageStart() {
-      if (this.heatmapMode !== "clients" || !this.clients.length) return 0;
-      return (this.heatmapClientPage - 1) * this.heatmapClientPageSize + 1;
+      if (!this.heatmapPageMeta.totalItems) return 0;
+      return (this.heatmapClientPage - 1) * this.heatmapPageMeta.pageSize + 1;
     },
 
     heatmapClientPageEnd() {
-      if (this.heatmapMode !== "clients" || !this.clients.length) return 0;
-      return Math.min(this.heatmapClientPage * this.heatmapClientPageSize, this.clients.length);
+      if (!this.heatmapPageMeta.totalItems) return 0;
+      return Math.min(this.heatmapClientPage * this.heatmapPageMeta.pageSize, this.heatmapPageMeta.totalItems);
     },
 
     heatmapClientPageLabel() {
-      if (this.heatmapMode !== "clients") return "";
-      if (!this.clients.length) return "Brak klientów";
-      return `${this.heatmapClientPageStart}-${this.heatmapClientPageEnd} z ${this.clients.length}`;
+      if (!this.heatmapPageMeta.totalItems) return "Brak danych";
+      return `${this.heatmapClientPageStart}-${this.heatmapClientPageEnd} z ${this.heatmapPageMeta.totalItems}`;
+    },
+
+    heatmapPageTickValues() {
+      const totalPages = this.heatmapClientTotalPages;
+      return Array.from({ length: totalPages }, (_, index) => index + 1);
     },
 
     canGoHeatmapClientPrev() {
-      return this.heatmapMode === "clients" && this.heatmapClientPage > 1;
+      return this.heatmapClientPage > 1;
     },
 
     canGoHeatmapClientNext() {
-      return this.heatmapMode === "clients" && this.heatmapClientPage < this.heatmapClientTotalPages;
+      return this.heatmapClientPage < this.heatmapClientTotalPages;
     },
   },
 
@@ -508,6 +521,7 @@ createApp({
     splitExecutiveDashboard(figure) {
       const parsed = typeof figure === "string" ? JSON.parse(figure) : figure;
       const rawLayout = parsed?.layout || {};
+      const pageMeta = rawLayout.meta || {};
       const baseMargin = { ...(rawLayout.margin || {}) };
       const commonLayout = {
         ...rawLayout,
@@ -566,6 +580,7 @@ createApp({
       return {
         heatmap: { data: heatmapCopy ? [heatmapCopy] : [], layout: heatmapLayout },
         scatter: { data: scatterCopy ? [scatterCopy] : [], layout: scatterLayout },
+        pageMeta,
       };
     },
     buildChartUrl(path, extra = {}) {
@@ -758,32 +773,56 @@ createApp({
     },
 
     async toggleHeatmapMode() {
-      this.heatmapMode = this.heatmapMode === "clients" ? "departments" : "clients";
-      if (this.heatmapMode === "clients") {
-        this.heatmapClientPage = 1;
-      }
+      const nextMode = this.heatmapMode === "clients" ? "departments" : "clients";
+      await this.setHeatmapMode(nextMode);
+    },
+
+    async setHeatmapMode(mode) {
+      if (mode !== "clients" && mode !== "departments") return;
+      if (mode === this.heatmapMode) return;
+      this.heatmapMode = mode;
+      this.heatmapClientPage = this.heatmapPagesByMode[this.heatmapMode] || 1;
       await this.loadExecutiveHeatmap();
     },
 
     async loadExecutiveHeatmap() {
       const params = { heatmap_mode: this.heatmapMode };
-      if (this.heatmapMode === "clients") {
-        this.heatmapClientPage = Math.min(this.heatmapClientPage, this.heatmapClientTotalPages);
-        params.heatmap_page = this.heatmapClientPage;
-      }
+      this.heatmapClientPage = Math.min(this.heatmapClientPage, this.heatmapClientTotalPages);
+      params.heatmap_page = this.heatmapClientPage;
       const execDashboard = await this.fetchChart("/dashboard-executive", params);
       const split = this.splitExecutiveDashboard(execDashboard);
+      if (split.pageMeta) {
+        this.heatmapPageMeta = {
+          currentPage: split.pageMeta.currentPage || this.heatmapClientPage,
+          totalPages: split.pageMeta.totalPages || 1,
+          totalItems: split.pageMeta.totalItems || 0,
+          pageSize: split.pageMeta.pageSize || (this.heatmapMode === "clients" ? 25 : 10),
+        };
+        this.heatmapClientPage = this.heatmapPageMeta.currentPage;
+        this.heatmapPagesByMode[this.heatmapMode] = this.heatmapClientPage;
+      }
       await this.renderPlot("exec-chart-heatmap", split.heatmap);
     },
 
     async changeHeatmapClientPage(delta) {
-      if (this.heatmapMode !== "clients") return;
       const nextPage = Math.min(
         this.heatmapClientTotalPages,
         Math.max(1, this.heatmapClientPage + delta),
       );
       if (nextPage === this.heatmapClientPage) return;
       this.heatmapClientPage = nextPage;
+      this.heatmapPagesByMode[this.heatmapMode] = nextPage;
+      await this.loadExecutiveHeatmap();
+    },
+
+    async setHeatmapClientPage(page) {
+      const nextPage = Math.min(
+        this.heatmapClientTotalPages,
+        Math.max(1, Math.round(this.toNumber(page))),
+      );
+      if (nextPage === this.heatmapClientPage) return;
+      this.heatmapClientPage = nextPage;
+      this.heatmapPagesByMode[this.heatmapMode] = nextPage;
       await this.loadExecutiveHeatmap();
     },
 
@@ -793,6 +832,15 @@ createApp({
         ...(this.heatmapMode === "clients" ? { heatmap_page: this.heatmapClientPage } : {}),
       });
       const split = this.splitExecutiveDashboard(execDashboard);
+      if (split.pageMeta) {
+        this.heatmapPageMeta = {
+          currentPage: split.pageMeta.currentPage || this.heatmapClientPage,
+          totalPages: split.pageMeta.totalPages || 1,
+          totalItems: split.pageMeta.totalItems || 0,
+          pageSize: split.pageMeta.pageSize || (this.heatmapMode === "clients" ? 25 : 10),
+        };
+        this.heatmapClientPage = this.heatmapPageMeta.currentPage;
+      }
       await this.loadExecutiveUtilizationBranches();
       await this.loadExecutiveUtilizationChart();
       await this.renderPlot("exec-chart-heatmap", split.heatmap);
@@ -1392,30 +1440,43 @@ createApp({
                 <p class="panel-desc">Zysk i strata per {{ heatmapMode === 'clients' ? 'klient' : 'dział' }} i miesiąc.</p>
               </div>
               <div class="dashboard-controls">
-                <span v-if="heatmapMode === 'clients'" class="chart-scope-pill">{{ heatmapClientPageLabel }}</span>
-                <button
-                  v-if="heatmapMode === 'clients'"
-                  type="button"
-                  class="cta compact"
-                  @click="changeHeatmapClientPage(-1)"
-                  :disabled="!canGoHeatmapClientPrev"
-                  aria-label="Poprzednia strona klientów"
-                >
-                  ←
-                </button>
-                <button
-                  v-if="heatmapMode === 'clients'"
-                  type="button"
-                  class="cta compact"
-                  @click="changeHeatmapClientPage(1)"
-                  :disabled="!canGoHeatmapClientNext"
-                  aria-label="Następna strona klientów"
-                >
-                  →
-                </button>
-                <button type="button" class="cta compact heatmap-mode-btn" @click="toggleHeatmapMode">
-                  Pokaż: {{ heatmapMode === 'clients' ? 'Działy' : 'Klientów' }}
-                </button>
+                <span class="chart-scope-pill">{{ heatmapClientPageLabel }}</span>
+                <label class="heatmap-page-control">
+                  <span class="heatmap-page-control-label">{{ heatmapMode === 'clients' ? 'Strona klientów' : 'Strona działów' }}</span>
+                  <input
+                    type="range"
+                    class="range-input heatmap-page-slider"
+                    list="heatmap-page-ticks"
+                    :min="1"
+                    :max="heatmapClientTotalPages"
+                    step="1"
+                    :value="heatmapClientPage"
+                    @input="setHeatmapClientPage($event.target.value)"
+                    :aria-label="(heatmapMode === 'clients' ? 'Strona klientów ' : 'Strona działów ') + heatmapClientPage + ' z ' + heatmapClientTotalPages"
+                  />
+                  <datalist id="heatmap-page-ticks">
+                    <option v-for="tick in heatmapPageTickValues" :key="tick" :value="tick"></option>
+                  </datalist>
+                  <span class="heatmap-page-control-value">{{ heatmapClientPage }} / {{ heatmapClientTotalPages }}</span>
+                </label>
+                <div class="heatmap-mode-switch" role="tablist" aria-label="Przełącz widok heatmapy">
+                  <button
+                    type="button"
+                    class="heatmap-mode-option"
+                    :class="{ active: heatmapMode === 'departments' }"
+                    @click="setHeatmapMode('departments')"
+                  >
+                    Pokaż: działy
+                  </button>
+                  <button
+                    type="button"
+                    class="heatmap-mode-option"
+                    :class="{ active: heatmapMode === 'clients' }"
+                    @click="setHeatmapMode('clients')"
+                  >
+                    Pokaż: klientów
+                  </button>
+                </div>
               </div>
             </div>
             <div id="exec-chart-heatmap" class="plotly-container exec-plot"></div>

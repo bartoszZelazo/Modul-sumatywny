@@ -1250,6 +1250,90 @@ input {
     gap: 10px;
 }
 
+.heatmap-page-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 14px;
+    background: rgba(34, 0, 75, 0.04);
+    border: 1px solid rgba(34, 0, 75, 0.08);
+}
+
+.heatmap-page-control-label {
+    color: var(--muted);
+    font-size: 0.84rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.heatmap-page-control-value {
+    min-width: 62px;
+    text-align: right;
+    color: var(--nav);
+    font-size: 0.84rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.heatmap-page-slider {
+    width: 180px;
+    max-width: 34vw;
+}
+
+.heatmap-page-slider::-webkit-slider-runnable-track {
+    background: linear-gradient(90deg, rgba(34, 0, 75, 0.1), rgba(255, 106, 26, 0.18));
+    border-radius: 999px;
+}
+
+.heatmap-page-slider::-moz-range-track {
+    background: linear-gradient(90deg, rgba(34, 0, 75, 0.1), rgba(255, 106, 26, 0.18));
+    border-radius: 999px;
+}
+
+.heatmap-page-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.heatmap-page-slider::-moz-range-thumb {
+    border: 0;
+}
+
+.heatmap-mode-switch {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 0;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(34, 0, 75, 0.06);
+    border: 1px solid rgba(34, 0, 75, 0.08);
+}
+
+.heatmap-mode-option {
+    border: 0;
+    padding: 10px 14px;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.82rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.heatmap-mode-option:hover {
+    transform: translateY(-1px);
+    color: var(--nav);
+}
+
+.heatmap-mode-option.active {
+    background: linear-gradient(135deg, var(--nav), var(--nav-2));
+    color: white;
+    box-shadow: 0 8px 18px rgba(34, 0, 75, 0.16);
+}
+
 .select.compact,
 .cta.compact {
     height: 44px;
@@ -1258,11 +1342,6 @@ input {
 
 .cta.compact {
     padding: 0 14px;
-}
-
-.heatmap-mode-btn {
-    align-self: flex-start;
-    white-space: nowrap;
 }
 
 .select.compact {
@@ -1674,6 +1753,29 @@ input {
 
     .nav {
         gap: 18px;
+    }
+
+    .heatmap-page-control {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: wrap;
+    }
+
+    .heatmap-page-slider {
+        width: 100%;
+        max-width: 100%;
+        order: 3;
+    }
+
+    .heatmap-mode-switch {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: wrap;
+    }
+
+    .heatmap-mode-option {
+        width: 100%;
+        order: 3;
     }
 }
 
