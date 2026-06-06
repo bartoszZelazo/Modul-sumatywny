@@ -586,7 +586,14 @@ def _client_financials(
         lambda row: ((row["revenue_gross"] - row["total_cost"]) / row["revenue_gross"] * 100.0) if row["revenue_gross"] > 0 else 0.0,
         axis=1,
     )
-    merged["client_label"] = merged["customer_id"].astype(str).map(lambda cid: f"Klient {cid}")
+    merged["customer_id"] = merged["customer_id"].astype(int)
+    name_rows = pd.read_sql(text("SELECT id, name FROM customer"), db.bind)
+    name_rows = name_rows.rename(columns={"id": "customer_id"})
+    name_rows["customer_id"] = name_rows["customer_id"].astype(int)
+    merged = merged.merge(name_rows, on="customer_id", how="left")
+    merged["customer_name"] = merged["name"].fillna("Klient " + merged["customer_id"].astype(str))
+    merged = merged.drop(columns=["name"])
+    merged["client_label"] = merged["customer_name"]
     return merged
 
 
