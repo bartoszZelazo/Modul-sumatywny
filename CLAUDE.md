@@ -6,7 +6,7 @@ Skrót zasad specyficznych dla tego projektu:
 
 - **Polski UI/UX** — wszystkie nowe etykiety, komunikaty błędów, tooltipy po polsku.
 - **Backend w Dockerze nie ma volume mountu** — po edycji `backend/app/**.py` uruchom `docker-compose up --build` w `database/`.
-- **`app.js` to monolit 1634 linii** (data/computed/watch/methods/template inline). Używaj `Grep` po nazwie metody zamiast czytać całość.
+- **`app.js` to monolit 1689 linii** (data/computed/watch/methods/template inline). Używaj `Grep` po nazwie metody zamiast czytać całość.
 - **Nie refaktoruj proaktywnie** — projekt akademicki, naprawiaj punktowo.
 - Formuły obliczeniowe są opisane w [`OBLICZENIA.md`](./OBLICZENIA.md) — przy zmianach formuł aktualizuj oba pliki.
 

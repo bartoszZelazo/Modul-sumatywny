@@ -52,12 +52,12 @@ docker-compose up --build                # po zmianach w backendzie (patrz §6 G
 ```
 /
 ├── index.html                  # 26 linii, mount Vue + Plotly locale PL
-├── app.js                      # 1634 linii — CAŁY frontend (data/computed/methods/template inline)
+├── app.js                      # 1689 linii — CAŁY frontend (data/computed/methods/template inline)
 │                               #   data()      l. 4
-│                               #   computed    l. 105–379
-│                               #   watch       l. 380–397
-│                               #   methods     l. 398–1014
-│                               #   template    l. 1015+
+│                               #   computed    l. 112–393
+│                               #   watch       l. 395–420
+│                               #   methods     l. 422–1047
+│                               #   template    l. 1048+
 ├── styles.css                  # 2528 linii — wszystkie style
 ├── start.py                    # launcher
 ├── AGENTS.md                   # ten plik
@@ -99,6 +99,7 @@ Pełny schemat w `database/init.sql`. Kluczowe tabele:
 | `user` | `id` | Pracownicy (id INT mapowane do `t_prac.prac_id`) |
 | `t_prac` | `prac_id` | Stawki miesięczne PLN + dział (`jednostka`) |
 | `crm_contracts` | `id` | Przychody: `revenue_gross`, `discount_pct`, `period_date`, `customer_id` |
+| `customer` | `id` | `id` + `name`; `_client_financials` dociąga `customer_name` (join), używane przez margin-variance |
 | `cennik` | `id` (VARCHAR) | Katalog usług z polami opisowymi (`dzial`, `rodzaj_uslugi`, `usluga`) |
 
 **Łączenie kosztu z przychodem:** koszt liczony z `entry × t_prac.stawka / 160`. Przychód osobno z `crm_contracts`. Klucz = `customer_id` + okres.
@@ -124,14 +125,14 @@ GET  /api/charts/stacked-utilization           # wykres struktury czasu per prac
                                                # ?branch= ?drill_user_id= ?sort_by= ?utilization_page=1..N
 GET  /api/charts/stacked-utilization-branches  # lista działów (JSON {branches:[...]})
 GET  /api/charts/inflation-simulation          # ?inflation_rate=&months= (UWAGA: nieużywany przez UI, patrz §9)
-GET  /api/charts/stacked-revenue-cost-top10
-GET  /api/charts/margin-variance
+GET  /api/charts/stacked-revenue-cost-top10    # ?top_n=3..100 (domyślnie 10)
+GET  /api/charts/margin-variance               # ?top_n=3..100 (domyślnie 12); oś X = NAZWY klientów (customer.name + ID), nie surowe ID
 GET  /api/charts/dashboard-operational         # { left, right } — dwa figury osobno
 GET  /api/charts/dashboard-manager             # split w JS (splitManagerDashboard)
 GET  /api/charts/dashboard-executive           # split w JS (splitExecutiveDashboard)
                                                # ?heatmap_mode=departments|clients (domyślnie: departments)
                                                # ?heatmap_page=1..N (obie tryby; clients = 25 / strona, departments = 10 / strona)
-GET  /api/charts/bullet-progress
+GET  /api/charts/bullet-progress               # ?top_n=3..50 (domyślnie 8); UWAGA: brak kontenera w UI (loader fetchuje, renderPlot no-op)
 
 GET  /admin                                    # listy tabel administracyjnych
 GET/PUT /admin/entries, /admin/crm-contracts
@@ -156,7 +157,7 @@ GET  /admin/customers, /admin/services
 ## 6. Gotchas (najczęstsze pułapki) ⚠️
 
 1. **Backend w Dockerze NIE ma volume mountu.** Edycja `backend/app/**.py` wymaga `docker-compose up --build` w `database/`. Sam restart kontenera **nie wystarczy** — kod jest wbudowany w obraz.
-2. **`app.js` to JEDEN PLIK 1634 linii** — wszystko: data(), computed (l. 105–379), watch (l. 380–397), methods (l. 398–1014), template (l. 1015+). Brak modułów, brak buildu. Edytuj w miejscu.
+2. **`app.js` to JEDEN PLIK 1689 linii** — wszystko: data(), computed (l. 112–393), watch (l. 395–420), methods (l. 422–1047), template (l. 1048+). Brak modułów, brak buildu. Edytuj w miejscu.
 3. **Vue 3 CDN, prod build** — żadnych `<script setup>`, żadnego JSX. Template jako string template literal w `app.js`. Brak hot reload — F5 wystarczy.
 4. **Polskie nazwy zmiennych w SQL** (`dzial`, `jednostka`, `czynnosc_id`, `rodzaj_czynnosci_nazwa`) — nie tłumacz, są spójne z `init.sql` i CSV.
 5. **Encoding**: pliki są UTF-8 z polskimi znakami. Nie zepsuj kodowania w `Edit`.
@@ -217,6 +218,9 @@ GET  /admin/customers, /admin/services
 - **Struktura czasu: pracownik → klient** — 9 opcji sortowania, scroll wewnętrzny przy dużej liczbie pracowników, brak kategorii „Pozostali klienci"
 - **Heatmapa zarządcza** — tryb klientów / działów (przycisk), szare komórki = brak danych (sentinel colorscale), pionowe linie między miesiącami (xgap=2), polskie skróty miesięcy, truncate_unique dla długich nazw działów
 - Polskie UI w Plotly (modebar, tooltipy) przez `plotly-locale-pl-latest.js`
+- **Regulowany TOP N** (selektor 5–50) dla `stacked-top10` i `margin-variance` w widoku managerskim (`top10N`/`varianceTopN` → `reloadTop10`/`reloadVariance`)
+- **Margin-variance etykietuje oś X nazwami klientów** (`customer.name (ID)`), hover = pełna nazwa
+- **Tabela managerska paginowana** (50/stronę, `managerTablePageRows`/`managerTablePageCount`); strona resetuje się przy zmianie filtra marży lub sortowania
 
 **Świadome uproszczenia / fake dane:**
 - SLA i backlog to **syntetyczne KPI** (nie pochodzą z prawdziwych pomiarów)
@@ -238,7 +242,7 @@ GET  /admin/customers, /admin/services
 
 ## 11. Dla kontekstu: pliki, które rzadko warto czytać w całości
 
-- `app.js` (1634 l.) — `Grep` po nazwie metody. Sekcje: data l.4, computed l.105, watch l.380, methods l.398, template l.1015.
+- `app.js` (1689 l.) — `Grep` po nazwie metody. Sekcje: data l.4, computed l.112, watch l.395, methods l.422, template l.1048.
 - `styles.css` (2528 l.) — `Grep` po klasie. Plik posortowany tematycznie.
 - `charts.py` (1166 l.) — `Grep` po `@router.get("/xxx")` lub nazwie helpera.
 - `init.sql` — przeczytaj raz (schemat + CTE names), potem `Grep` po tabeli/kolumnie.
