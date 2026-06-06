@@ -42,9 +42,6 @@ createApp({
       clientDropdownOpen: false,
       clientSearch: "",
 
-      inflationRate: 0.5,
-      inflationMonths: 12,
-
       clients: [],
       services: [],
       alerts: [],
@@ -54,6 +51,7 @@ createApp({
 
       projectionLoading: false,
       projectionResult: null,
+      projectionSyncTimer: null,
       selectedServiceId: "",
       projectionForm: {
         monthly_hours: 160,
@@ -386,6 +384,15 @@ createApp({
         this.scheduleFilterSync();
       },
     },
+    selectedServiceId() {
+      this.scheduleProjectionSync();
+    },
+    projectionForm: {
+      deep: true,
+      handler() {
+        this.scheduleProjectionSync();
+      },
+    },
   },
 
   methods: {
@@ -629,6 +636,17 @@ createApp({
       }, 180);
     },
 
+    scheduleProjectionSync() {
+      if (!this.selectedServiceId) return;
+      // Render dopiero gdy widok managerski jest widoczny — inaczej Plotly inicjuje
+      // wykres przy zerowej szerokości (kontener v-show=display:none) i traci wymiary.
+      if (this.currentView !== "manager") return;
+      clearTimeout(this.projectionSyncTimer);
+      this.projectionSyncTimer = setTimeout(() => {
+        this.runProjection();
+      }, 400);
+    },
+
     async switchView(view) {
       this.currentView = view;
       if (!this.chartsLoaded[view]) {
@@ -758,18 +776,12 @@ createApp({
       await this._renderBatch([
         { id: "mgr-chart-stacked", req: this.fetchChart("/stacked-revenue-cost-top10") },
         { id: "mgr-chart-variance", req: this.fetchChart("/margin-variance") },
-        {
-          id: "mgr-chart-inflation",
-          req: this.fetchChart("/inflation-simulation", {
-            inflation_rate: this.inflationRate / 100,
-            months: this.inflationMonths,
-          }),
-        },
       ]);
       const managerDashboard = await managerDashboardPromise;
       const split = this.splitManagerDashboard(managerDashboard);
       await this.renderPlot("mgr-chart-margin-trend", split.trend);
       await this.renderPlot("mgr-chart-team-efficiency", split.team);
+      if (this.selectedServiceId) await this.runProjection();
     },
 
     async toggleHeatmapMode() {
@@ -845,7 +857,6 @@ createApp({
       await this.loadExecutiveUtilizationChart();
       await this.renderPlot("exec-chart-heatmap", split.heatmap);
       await this.renderPlot("exec-chart-scatter", split.scatter);
-      if (this.selectedServiceId) await this.runProjection();
     },
 
     async loadExecutiveUtilizationBranches() {
@@ -921,16 +932,6 @@ createApp({
       await this.loadExecutiveUtilizationChart();
     },
 
-    async refreshInflation() {
-      try {
-        const fig = await this.fetchChart("/inflation-simulation", {
-          inflation_rate: this.inflationRate / 100,
-          months: this.inflationMonths,
-        });
-        await this.renderPlot("mgr-chart-inflation", fig);
-      } catch (_) {}
-    },
-
     sortManagerBy(col) {
       if (this.managerSort.col === col) {
         this.managerSort.dir = this.managerSort.dir === "asc" ? "desc" : "asc";
@@ -1002,7 +1003,7 @@ createApp({
           yaxis: { title: { text: "PLN / rok", standoff: 12 }, automargin: true },
         },
       };
-      await this.renderPlot("exec-chart-projection", fig);
+      await this.renderPlot("mgr-chart-projection", fig);
     },
   },
 
@@ -1332,26 +1333,71 @@ createApp({
           </article>
         </div>
 
-        <!-- Symulacja inflacyjna -->
+        <!-- Predykcja rentowności nowej umowy -->
         <article class="card panel chart-panel">
-          <div class="panel-header-row">
-            <div>
-              <h3>Symulacja inflacyjna - wpływ na marżę</h3>
-              <p class="panel-desc">Stała cena vs rosnący koszt robocizny w czasie.</p>
+          <h3>Predykcja rentowności nowej umowy</h3>
+          <p class="panel-desc">Wylicz wymaganą stawkę klienta utrzymującą rentowność przy założonym wzroście kosztów.</p>
+          <div class="predictor-grid">
+            <div class="predictor-field predictor-service-field">
+              <label class="input-label">Usługa</label>
+              <div class="select-wrap">
+                <select class="select" v-model="selectedServiceId">
+                  <option v-for="s in catalog" :key="s.id" :value="s.id">{{ s.id }} | {{ s.dzial }} | {{ s.usluga }}</option>
+                </select>
+              </div>
+              <span v-if="projectionBillingLabel" class="billing-model-badge">{{ projectionBillingLabel }}</span>
             </div>
-            <div class="inflation-controls">
-              <label class="inflation-control-item">
-                <span>Inflacja m/m</span>
-                <input type="range" min="0" max="5" step="0.1" v-model.number="inflationRate" @change="refreshInflation" class="range-input" />
-                <strong>{{ inflationRate.toFixed(1) }}%</strong>
-              </label>
-              <label class="inflation-control-item">
-                <span>Okres (mc)</span>
-                <input type="number" min="3" max="36" step="1" v-model.number="inflationMonths" @change="refreshInflation" class="input compact narrow" />
-              </label>
+
+            <div v-if="projectionShowHours" class="predictor-field">
+              <label class="input-label">Godziny / m-c</label>
+              <input class="input" type="number" min="0" step="1" v-model.number="projectionForm.monthly_hours" />
+            </div>
+
+            <div v-if="projectionShowUnits" class="predictor-field">
+              <label class="input-label">{{ projectionUnitsLabel }}</label>
+              <input class="input" type="number" min="0" step="1" v-model.number="projectionForm.monthly_units" />
+            </div>
+
+            <div class="predictor-field">
+              <label class="input-label">Liczba osób</label>
+              <input class="input" type="number" min="1" step="1" v-model.number="projectionForm.people" />
+            </div>
+            <div class="predictor-field">
+              <label class="input-label">Lata predykcji</label>
+              <input class="input" type="number" min="1" max="10" step="1" v-model.number="projectionForm.years" />
+            </div>
+            <div class="predictor-field">
+              <label class="input-label">Wzrost kosztu % r/r</label>
+              <input class="input" type="number" min="0" max="100" step="0.5" v-model.number="projectionForm.annual_cost_growth_pct" />
+            </div>
+            <div class="predictor-field">
+              <label class="input-label">Wzrost ceny % r/r</label>
+              <input class="input" type="number" min="0" max="100" step="0.5" v-model.number="projectionForm.annual_price_growth_pct" />
+            </div>
+            <div class="predictor-field">
+              <label class="input-label">Docelowa marża %</label>
+              <input class="input" type="number" min="0" max="90" step="0.5" v-model.number="projectionForm.target_margin_pct" />
             </div>
           </div>
-          <div id="mgr-chart-inflation" class="plotly-container compact-plot"></div>
+          <div id="mgr-chart-projection" class="plotly-container compact-plot"></div>
+          <p class="status-note" v-if="projectionResult">{{ projectionResult.assumptions }}</p>
+          <div class="projection-table-wrap" v-if="projectionResult?.rows?.length">
+            <table class="data-table compact-table">
+              <thead>
+                <tr><th>Rok</th><th>Koszt roczny</th><th>Wymagany przychód</th><th>Min. opłata / m-c</th><th>Scenariusz / m-c</th><th>Marża</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in projectionResult.rows" :key="row.year">
+                  <td><strong>{{ row.year }}</strong></td>
+                  <td class="num-cell">{{ formatCurrency(row.annual_cost) }}</td>
+                  <td class="num-cell">{{ formatCurrency(row.required_revenue) }}</td>
+                  <td class="num-cell">{{ formatCurrency(row.required_monthly_fee) }}</td>
+                  <td class="num-cell">{{ formatCurrency(row.suggested_monthly_fee) }}</td>
+                  <td><span :class="['badge', marginBadge(row.projected_margin_pct)]">{{ formatPercent(row.projected_margin_pct) }}</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </article>
 
         <!-- Tabela klientów z lokalnymi filtrami -->
@@ -1508,76 +1554,6 @@ createApp({
                     <span v-else-if="toNumber(row.margin_pct) < 5" class="priority-tag priority-high">Wysoki</span>
                     <span v-else class="priority-tag priority-medium">Średni</span>
                   </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </article>
-
-        <article class="card panel chart-panel">
-          <h3>Predykcja rentowności nowej umowy</h3>
-          <p class="panel-desc">Wylicz wymaganą stawkę klienta utrzymującą rentowność przy założonym wzroście kosztów.</p>
-          <div class="predictor-grid">
-            <div class="predictor-field predictor-service-field">
-              <label class="input-label">Usługa</label>
-              <div class="select-wrap">
-                <select class="select" v-model="selectedServiceId">
-                  <option v-for="s in catalog" :key="s.id" :value="s.id">{{ s.id }} | {{ s.dzial }} | {{ s.usluga }}</option>
-                </select>
-              </div>
-              <span v-if="projectionBillingLabel" class="billing-model-badge">{{ projectionBillingLabel }}</span>
-            </div>
-
-            <div v-if="projectionShowHours" class="predictor-field">
-              <label class="input-label">Godziny / m-c</label>
-              <input class="input" type="number" min="0" step="1" v-model.number="projectionForm.monthly_hours" />
-            </div>
-
-            <div v-if="projectionShowUnits" class="predictor-field">
-              <label class="input-label">{{ projectionUnitsLabel }}</label>
-              <input class="input" type="number" min="0" step="1" v-model.number="projectionForm.monthly_units" />
-            </div>
-
-            <div class="predictor-field">
-              <label class="input-label">Liczba osób</label>
-              <input class="input" type="number" min="1" step="1" v-model.number="projectionForm.people" />
-            </div>
-            <div class="predictor-field">
-              <label class="input-label">Lata predykcji</label>
-              <input class="input" type="number" min="1" max="10" step="1" v-model.number="projectionForm.years" />
-            </div>
-            <div class="predictor-field">
-              <label class="input-label">Wzrost kosztu % r/r</label>
-              <input class="input" type="number" min="0" max="100" step="0.5" v-model.number="projectionForm.annual_cost_growth_pct" />
-            </div>
-            <div class="predictor-field">
-              <label class="input-label">Wzrost ceny % r/r</label>
-              <input class="input" type="number" min="0" max="100" step="0.5" v-model.number="projectionForm.annual_price_growth_pct" />
-            </div>
-            <div class="predictor-field">
-              <label class="input-label">Docelowa marża %</label>
-              <input class="input" type="number" min="0" max="90" step="0.5" v-model.number="projectionForm.target_margin_pct" />
-            </div>
-            <div class="predictor-field predictor-action">
-              <label class="input-label">Akcja</label>
-              <button class="cta" :disabled="projectionLoading" @click="runProjection">{{ projectionLoading ? 'Liczenie...' : 'Policz predykcję' }}</button>
-            </div>
-          </div>
-          <div id="exec-chart-projection" class="plotly-container compact-plot"></div>
-          <p class="status-note" v-if="projectionResult">{{ projectionResult.assumptions }}</p>
-          <div class="projection-table-wrap" v-if="projectionResult?.rows?.length">
-            <table class="data-table compact-table">
-              <thead>
-                <tr><th>Rok</th><th>Koszt roczny</th><th>Wymagany przychód</th><th>Min. opłata / m-c</th><th>Scenariusz / m-c</th><th>Marża</th></tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in projectionResult.rows" :key="row.year">
-                  <td><strong>{{ row.year }}</strong></td>
-                  <td class="num-cell">{{ formatCurrency(row.annual_cost) }}</td>
-                  <td class="num-cell">{{ formatCurrency(row.required_revenue) }}</td>
-                  <td class="num-cell">{{ formatCurrency(row.required_monthly_fee) }}</td>
-                  <td class="num-cell">{{ formatCurrency(row.suggested_monthly_fee) }}</td>
-                  <td><span :class="['badge', marginBadge(row.projected_margin_pct)]">{{ formatPercent(row.projected_margin_pct) }}</span></td>
                 </tr>
               </tbody>
             </table>

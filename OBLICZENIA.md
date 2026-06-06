@@ -99,6 +99,8 @@ Szacunek zaległości: 35% godzin niedolliczalnych traktowane jako potencjalny b
 
 ## Symulacja inflacyjna
 
+> ⚠️ **Nieaktywne w UI** — wykres usunięty z widoku managerskiego (zastąpiony predyktorem). Endpoint `/api/charts/inflation-simulation` nadal istnieje w backendzie, ale frontend go nie wywołuje.
+
 Punkt wyjścia: aktualne sumy z wybranego okresu.
 
 ```

@@ -52,11 +52,12 @@ docker-compose up --build                # po zmianach w backendzie (patrz §6 G
 ```
 /
 ├── index.html                  # 26 linii, mount Vue + Plotly locale PL
-├── app.js                      # 1441 linii — CAŁY frontend (data/computed/methods/template inline)
-│                               #   data()      l. 1
-│                               #   computed    l. 92–315
-│                               #   methods     l. 316–856
-│                               #   template    l. 857+
+├── app.js                      # 1634 linii — CAŁY frontend (data/computed/methods/template inline)
+│                               #   data()      l. 4
+│                               #   computed    l. 105–379
+│                               #   watch       l. 380–397
+│                               #   methods     l. 398–1014
+│                               #   template    l. 1015+
 ├── styles.css                  # 2528 linii — wszystkie style
 ├── start.py                    # launcher
 ├── AGENTS.md                   # ten plik
@@ -122,7 +123,7 @@ GET  /api/charts/waterfall-profitability       # PLOTLY JSON
 GET  /api/charts/stacked-utilization           # wykres struktury czasu per pracownik/usługa
                                                # ?branch= ?drill_user_id= ?sort_by= ?utilization_page=1..N
 GET  /api/charts/stacked-utilization-branches  # lista działów (JSON {branches:[...]})
-GET  /api/charts/inflation-simulation          # ?inflation_rate=&months=
+GET  /api/charts/inflation-simulation          # ?inflation_rate=&months= (UWAGA: nieużywany przez UI, patrz §9)
 GET  /api/charts/stacked-revenue-cost-top10
 GET  /api/charts/margin-variance
 GET  /api/charts/dashboard-operational         # { left, right } — dwa figury osobno
@@ -155,7 +156,7 @@ GET  /admin/customers, /admin/services
 ## 6. Gotchas (najczęstsze pułapki) ⚠️
 
 1. **Backend w Dockerze NIE ma volume mountu.** Edycja `backend/app/**.py` wymaga `docker-compose up --build` w `database/`. Sam restart kontenera **nie wystarczy** — kod jest wbudowany w obraz.
-2. **`app.js` to JEDEN PLIK 1441 linii** — wszystko: data(), computed (l. 92–315), methods (l. 316–856), template (l. 857+). Brak modułów, brak buildu. Edytuj w miejscu.
+2. **`app.js` to JEDEN PLIK 1634 linii** — wszystko: data(), computed (l. 105–379), watch (l. 380–397), methods (l. 398–1014), template (l. 1015+). Brak modułów, brak buildu. Edytuj w miejscu.
 3. **Vue 3 CDN, prod build** — żadnych `<script setup>`, żadnego JSX. Template jako string template literal w `app.js`. Brak hot reload — F5 wystarczy.
 4. **Polskie nazwy zmiennych w SQL** (`dzial`, `jednostka`, `czynnosc_id`, `rodzaj_czynnosci_nazwa`) — nie tłumacz, są spójne z `init.sql` i CSV.
 5. **Encoding**: pliki są UTF-8 z polskimi znakami. Nie zepsuj kodowania w `Edit`.
@@ -174,6 +175,7 @@ GET  /admin/customers, /admin/services
 18. **Plotly locale PL** — `plotly-locale-pl-latest.js` załadowany w `index.html`, `locale: "pl"` w każdym wywołaniu `Plotly.react()` przez `renderPlot()`. Działa globalnie dla wszystkich wykresów.
 19. **`init.sql` wymaga `unaccent`** — `CREATE EXTENSION IF NOT EXISTS unaccent;` na początku pliku. Używane do generowania emaili bez polskich znaków dla pracowników demo.
 20. **Dane demo pracowników** — 120 unikalnych par imię+nazwisko w CTE `names` w `init.sql`. Zmiana wymaga `docker-compose down -v && docker-compose up` (flaga `-v` czyści volume bazy).
+21. **Predyktor jest w widoku managerskim** (kontener `mgr-chart-projection`), **liczy się automatycznie** — brak przycisku „Policz predykcję". Zmiana usługi lub dowolnego pola `projectionForm` odpala `runProjection` przez `scheduleProjectionSync` (debounce 400 ms, analogicznie do `scheduleFilterSync`). `runProjection` nadal wołany też w `_loadManagerCharts`. Watch jest osobny od `filters`/`appliedFilters`. **`scheduleProjectionSync` renderuje TYLKO gdy `currentView === "manager"`** — inaczej Plotly zainicjowałby wykres przy zerowej szerokości (kontener `v-show` = `display:none`) i wykres zostałby wąski. Nie usuwaj tego guardu.
 
 ---
 
@@ -198,7 +200,7 @@ GET  /admin/customers, /admin/services
 | Edycja stylów wykresu | `charts.py` (layout Plotly) — NIE w CSS |
 | Edycja layoutu strony | `styles.css` + template w `app.js` (l. 832+) |
 | Nowy endpoint CRUD | `admin.py` + sekcja w `app.js` |
-| Predyktor (nowa logika) | `calculator.py` (backend) + `runProjection`/`_renderProjectionChart` w `app.js` |
+| Predyktor (nowa logika) | `calculator.py` (backend) + `runProjection`/`_renderProjectionChart` w `app.js`. Auto-trigger: watch `selectedServiceId`+`projectionForm` → `scheduleProjectionSync` (debounce 400 ms) |
 
 ---
 
@@ -209,8 +211,7 @@ GET  /admin/customers, /admin/services
 - Filtr okresu + multi-select klientów + chipsy aktywnych filtrów
 - Waterfall agregujący po N klientach (`_resolve_customer_ids`)
 - SLA gauge + utilization (subplot z make_subplots, height=460, t=55)
-- Symulator inflacji (suwak, krzywa kosztu vs stały przychód)
-- Predyktor rentowności z dynamicznymi polami (zależnie od `billing_model`)
+- Predyktor rentowności z dynamicznymi polami (zależnie od `billing_model`) — **w widoku managerskim**, **liczony automatycznie** (debounce 400 ms na `selectedServiceId` + `projectionForm`, bez przycisku „Policz")
 - Sekcja admin (edycja entry/crm_contracts inline)
 - **Trend marży** — rozszerzony tooltip: przychód, koszt, kwota marży, top klient miesiąca, top dział kosztowy; polskie nazwy miesięcy na osi X; adaptacyjne ticki (max ~8 etykiet)
 - **Struktura czasu: pracownik → klient** — 9 opcji sortowania, scroll wewnętrzny przy dużej liczbie pracowników, brak kategorii „Pozostali klienci"
@@ -237,7 +238,7 @@ GET  /admin/customers, /admin/services
 
 ## 11. Dla kontekstu: pliki, które rzadko warto czytać w całości
 
-- `app.js` (1441 l.) — `Grep` po nazwie metody. Sekcje: data l.1, computed l.92, methods l.316, template l.857.
+- `app.js` (1634 l.) — `Grep` po nazwie metody. Sekcje: data l.4, computed l.105, watch l.380, methods l.398, template l.1015.
 - `styles.css` (2528 l.) — `Grep` po klasie. Plik posortowany tematycznie.
 - `charts.py` (1166 l.) — `Grep` po `@router.get("/xxx")` lub nazwie helpera.
 - `init.sql` — przeczytaj raz (schemat + CTE names), potem `Grep` po tabeli/kolumnie.
