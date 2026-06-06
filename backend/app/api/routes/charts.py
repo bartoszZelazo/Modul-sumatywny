@@ -603,13 +603,14 @@ def stacked_revenue_cost_top10(
     customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
+    top_n: int = Query(default=10, ge=3, le=100),
     db: Session = Depends(get_db),
 ) -> Response:
     merged = _client_financials(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
     if merged.empty:
         raise HTTPException(status_code=404, detail="Brak danych do wykresu przychodów i kosztów.")
 
-    top10 = merged.sort_values("revenue_net", ascending=False).head(10)
+    top10 = merged.sort_values("revenue_net", ascending=False).head(top_n)
     x_labels = top10["customer_id"].astype(int).astype(str)
     fig = go.Figure()
     fig.add_trace(
@@ -650,14 +651,24 @@ def margin_variance(
     customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
+    top_n: int = Query(default=12, ge=3, le=100),
     db: Session = Depends(get_db),
 ) -> Response:
     merged = _client_financials(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
     if merged.empty:
         raise HTTPException(status_code=404, detail="Brak danych do analizy odchyleń marży.")
 
-    top = merged.sort_values("revenue_net", ascending=False).head(12)
-    x_labels = top["customer_id"].astype(int).astype(str)
+    top = merged.sort_values("revenue_net", ascending=False).head(top_n)
+
+    def _client_axis_label(name: str, cid: int) -> str:
+        base = name if len(name) <= 18 else f"{name[:17]}…"
+        return f"{base} ({cid})"
+
+    x_labels = [
+        _client_axis_label(str(n), int(c))
+        for n, c in zip(top["customer_name"], top["customer_id"])
+    ]
+    full_names = [f"{n} (ID {int(c)})" for n, c in zip(top["customer_name"], top["customer_id"])]
     fig = go.Figure()
     fig.add_trace(
         go.Bar(
@@ -665,7 +676,8 @@ def margin_variance(
             y=top["planned_margin_pct"],
             name="Marża planowana (brutto)",
             marker_color=BRAND_COLORS["nav_light"],
-            hovertemplate="<b>%{x}</b><br>Plan: %{y:.2f}%<extra></extra>",
+            customdata=full_names,
+            hovertemplate="<b>%{customdata}</b><br>Plan: %{y:.2f}%<extra></extra>",
         )
     )
     fig.add_trace(
@@ -674,13 +686,14 @@ def margin_variance(
             y=top["margin_pct"],
             name="Marża rzeczywista (po rabatach)",
             marker_color=BRAND_COLORS["accent"],
-            hovertemplate="<b>%{x}</b><br>Rzeczywista: %{y:.2f}%<extra></extra>",
+            customdata=full_names,
+            hovertemplate="<b>%{customdata}</b><br>Rzeczywista: %{y:.2f}%<extra></extra>",
         )
     )
     fig.update_layout(
         template="plotly_white",
         barmode="group",
-        xaxis_title="ID klienta",
+        xaxis=dict(title="Klient", automargin=True),
         yaxis_title="Marża (%)",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
@@ -1227,13 +1240,14 @@ def bullet_progress(
     customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
+    top_n: int = Query(default=8, ge=3, le=50),
     db: Session = Depends(get_db),
 ) -> Response:
     labor_df = _labor_dataframe(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
     if labor_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych do wykresu bullet.")
 
-    contract_hours = labor_df.groupby("customer_id", as_index=False)["hours"].sum().sort_values("hours", ascending=False).head(8)
+    contract_hours = labor_df.groupby("customer_id", as_index=False)["hours"].sum().sort_values("hours", ascending=False).head(top_n)
     contract_hours["limit_hours"] = contract_hours["hours"] * 1.15
 
     fig = go.Figure()
