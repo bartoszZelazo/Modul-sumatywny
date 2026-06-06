@@ -1055,37 +1055,36 @@ def dashboard_executive(
     y_labels_short = _truncate_unique(y_labels_full, _MAX_LABEL)
 
     # z_values: realna wartość dla obecnych, brak koloru dla brakujących
-    # customdata: [pełna_nazwa, tekst_hovera] — kontrolujemy co widać w tooltipie
     n_rows, n_cols = profit_values_raw.shape
     z_values = []
     z_missing = []
-    customdata_arr = []
-    customdata_missing = []
+    hovertext_arr = []
+    hovertext_missing = []
     for r in range(n_rows):
-        z_row, zm_row, cd_row, cd_m_row = [], [], [], []
+        z_row, zm_row, ht_row, ht_m_row = [], [], [], []
         for c in range(n_cols):
             full_name = y_labels_full[r]
             if has_data_arr[r, c]:
                 val = float(profit_values_raw[r, c])
                 z_row.append(val)
                 zm_row.append(None)
-                cd_row.append([full_name, f"{val:,.0f} PLN"])
-                cd_m_row.append([None, None])
+                ht_row.append(f"<b>{full_name}</b><br>Miesiąc: {x_labels[c]}<br>Wynik: {val:,.0f} PLN")
+                ht_m_row.append("")
             else:
                 z_row.append(None)
                 zm_row.append(1)
-                cd_row.append([None, None])
-                cd_m_row.append([full_name, "Brak danych"])
+                ht_row.append("")
+                ht_m_row.append(f"<b>{full_name}</b><br>Miesiąc: {x_labels[c]}<br>Wynik: Brak danych")
         z_values.append(z_row)
         z_missing.append(zm_row)
-        customdata_arr.append(cd_row)
-        customdata_missing.append(cd_m_row)
+        hovertext_arr.append(ht_row)
+        hovertext_missing.append(ht_m_row)
 
     heatmap = go.Heatmap(
         z=z_values,
         x=x_labels,
         y=y_labels_short,
-        customdata=customdata_arr,
+        text=hovertext_arr,
         colorscale=[
             [0.0, "#b42318"],
             [0.5, "#fef3c7"],
@@ -1100,19 +1099,14 @@ def dashboard_executive(
         ygap=1,
         xaxis="x",
         yaxis="y",
-        hovertemplate=(
-            "<b>%{customdata[0]}</b><br>"
-            "Miesiąc: %{x}<br>"
-            "Wynik: %{customdata[1]}"
-            "<extra></extra>"
-        ),
+        hovertemplate="%{text}<extra></extra>",
     )
 
     missing_heatmap = go.Heatmap(
         z=z_missing,
         x=x_labels,
         y=y_labels_short,
-        customdata=customdata_missing,
+        text=hovertext_missing,
         colorscale=[[0.0, "#d1d5db"], [1.0, "#d1d5db"]],
         zmin=0,
         zmax=1,
@@ -1122,12 +1116,7 @@ def dashboard_executive(
         ygap=1,
         xaxis="x",
         yaxis="y",
-        hovertemplate=(
-            "<b>%{customdata[0]}</b><br>"
-            "Miesiąc: %{x}<br>"
-            "Wynik: %{customdata[1]}"
-            "<extra></extra>"
-        ),
+        hovertemplate="%{text}<extra></extra>",
     )
 
     service_costs = (
