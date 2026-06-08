@@ -52,6 +52,18 @@ createApp({
       top10N: 10,
       varianceTopN: 12,
       topNOptions: [5, 8, 10, 15, 20, 30, 50],
+      zyskSort: "profit_desc",
+      zyskSortOptions: [
+        { value: "profit_desc", label: "Zysk ↓ (najbardziej zyskowni)" },
+        { value: "profit_asc", label: "Zysk ↑ (największe straty)" },
+      ],
+      varianceSort: "revenue_desc",
+      varianceSortOptions: [
+        { value: "revenue_desc", label: "Przychód ↓ (najwięksi)" },
+        { value: "margin_desc", label: "Marża rzeczywista ↓" },
+        { value: "margin_asc", label: "Marża rzeczywista ↑ (najgorsza)" },
+        { value: "variance_desc", label: "Odchylenie ↓ (wpływ rabatów)" },
+      ],
 
       managerTablePage: 1,
       managerTablePageSize: 50,
@@ -60,6 +72,7 @@ createApp({
       projectionResult: null,
       projectionSyncTimer: null,
       selectedServiceId: "",
+      treeExpanded: {},
       projectionForm: {
         monthly_hours: 160,
         monthly_units: 1,
@@ -301,6 +314,47 @@ createApp({
       return this.catalog.find((s) => s.id === this.selectedServiceId) || null;
     },
 
+    // Drzewo katalogu: dzial → rodzaj_uslugi → podrodzaj_uslugi → usluga (liść z serviceId)
+    serviceTree() {
+      const tree = [];
+      const deptMap = new Map();
+      for (const s of this.catalog) {
+        let dept = deptMap.get(s.dzial);
+        if (!dept) {
+          dept = { key: `d:${s.dzial}`, label: this.cleanLabel(s.dzial), level: 0, children: [], _m: new Map() };
+          deptMap.set(s.dzial, dept);
+          tree.push(dept);
+        }
+        let rodzaj = dept._m.get(s.rodzaj_uslugi);
+        if (!rodzaj) {
+          rodzaj = { key: `${dept.key}|r:${s.rodzaj_uslugi}`, label: this.cleanLabel(s.rodzaj_uslugi), level: 1, children: [], _m: new Map() };
+          dept._m.set(s.rodzaj_uslugi, rodzaj);
+          dept.children.push(rodzaj);
+        }
+        let pod = rodzaj._m.get(s.podrodzaj_uslugi);
+        if (!pod) {
+          pod = { key: `${rodzaj.key}|p:${s.podrodzaj_uslugi}`, label: this.cleanLabel(s.podrodzaj_uslugi), level: 2, children: [] };
+          rodzaj._m.set(s.podrodzaj_uslugi, pod);
+          rodzaj.children.push(pod);
+        }
+        pod.children.push({ key: s.id, label: this.cleanLabel(s.usluga), level: 3, serviceId: s.id, leaf: true });
+      }
+      return tree;
+    },
+
+    // Spłaszczona lista widocznych wierszy (respektuje rozwinięcie)
+    treeRows() {
+      const rows = [];
+      const walk = (nodes) => {
+        for (const n of nodes) {
+          rows.push(n);
+          if (!n.leaf && this.treeExpanded[n.key] && n.children.length) walk(n.children);
+        }
+      };
+      walk(this.serviceTree);
+      return rows;
+    },
+
     projectionShowHours() {
       const m = this.selectedService?.billing_model;
       return !m || ["hourly", "fixed", "mixed"].includes(m);
@@ -382,6 +436,7 @@ createApp({
       const totalPages = this.heatmapClientTotalPages;
       return Array.from({ length: totalPages }, (_, index) => index + 1);
     },
+
 
     canGoHeatmapClientPrev() {
       return this.heatmapClientPage > 1;
@@ -713,7 +768,33 @@ createApp({
         if (!this.selectedServiceId && this.catalog.length) {
           this.selectedServiceId = this.catalog[0].id;
         }
+        if (this.selectedServiceId) this.expandPathToService(this.selectedServiceId);
       } catch (_) {}
+    },
+
+    cleanLabel(value) {
+      return (value == null ? "" : String(value)).trim();
+    },
+
+    toggleTreeNode(key) {
+      this.treeExpanded[key] = !this.treeExpanded[key];
+    },
+
+    onTreeRowClick(row) {
+      if (row.leaf) this.selectedServiceId = row.serviceId;
+      else this.toggleTreeNode(row.key);
+    },
+
+    // Rozwiń całą ścieżkę do wybranej usługi (żeby liść był widoczny)
+    expandPathToService(id) {
+      const s = this.catalog.find((x) => x.id === id);
+      if (!s) return;
+      const deptKey = `d:${s.dzial}`;
+      const rodzajKey = `${deptKey}|r:${s.rodzaj_uslugi}`;
+      const podKey = `${rodzajKey}|p:${s.podrodzaj_uslugi}`;
+      this.treeExpanded[deptKey] = true;
+      this.treeExpanded[rodzajKey] = true;
+      this.treeExpanded[podKey] = true;
     },
 
     async applyFilters(options = {}) {
@@ -798,8 +879,8 @@ createApp({
     async _loadManagerCharts() {
       const managerDashboardPromise = this.fetchChart("/dashboard-manager");
       await this._renderBatch([
-        { id: "mgr-chart-stacked", req: this.fetchChart("/stacked-revenue-cost-top10", { top_n: this.top10N }) },
-        { id: "mgr-chart-variance", req: this.fetchChart("/margin-variance", { top_n: this.varianceTopN }) },
+        { id: "mgr-chart-stacked", req: this.fetchChart("/stacked-revenue-cost-top10", { top_n: this.top10N, sort_by: this.zyskSort }) },
+        { id: "mgr-chart-variance", req: this.fetchChart("/margin-variance", { top_n: this.varianceTopN, sort_by: this.varianceSort }) },
       ]);
       const managerDashboard = await managerDashboardPromise;
       const split = this.splitManagerDashboard(managerDashboard);
@@ -969,11 +1050,11 @@ createApp({
     },
 
     async reloadTop10() {
-      const fig = await this.fetchChart("/stacked-revenue-cost-top10", { top_n: this.top10N });
+      const fig = await this.fetchChart("/stacked-revenue-cost-top10", { top_n: this.top10N, sort_by: this.zyskSort });
       await this.renderPlot("mgr-chart-stacked", fig);
     },
     async reloadVariance() {
-      const fig = await this.fetchChart("/margin-variance", { top_n: this.varianceTopN });
+      const fig = await this.fetchChart("/margin-variance", { top_n: this.varianceTopN, sort_by: this.varianceSort });
       await this.renderPlot("mgr-chart-variance", fig);
     },
 
@@ -1303,8 +1384,8 @@ createApp({
           <article class="card panel chart-panel">
             <div class="chart-header-row">
               <div>
-                <h3>Zysk (przychód − koszt) - top 10 klientów</h3>
-                <p class="panel-desc">Różnica przychodu netto i kosztu całkowitego na klienta. Niebieski = zysk, pomarańczowy = strata.</p>
+                <h3>Zysk</h3>
+                <p class="panel-desc">Różnica przychodu netto i kosztu całkowitego na klienta.</p>
               </div>
               <div
                 :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
@@ -1313,12 +1394,22 @@ createApp({
                 {{ appliedScopeLabel.text }}
               </div>
             </div>
-            <div class="filter-group">
-              <label class="filter-label">Liczba klientów (TOP N)</label>
-              <div class="select-wrap">
-                <select class="select compact" v-model.number="top10N" @change="reloadTop10">
-                  <option v-for="n in topNOptions" :key="n" :value="n">{{ n }}</option>
-                </select>
+            <div class="chart-filter-row">
+              <div class="filter-group filter-topn">
+                <label class="filter-label">TOP N</label>
+                <div class="select-wrap">
+                  <select class="select compact" v-model.number="top10N" @change="reloadTop10">
+                    <option v-for="n in topNOptions" :key="n" :value="n">{{ n }}</option>
+                  </select>
+                </div>
+              </div>
+              <div class="filter-group">
+                <label class="filter-label">Sortuj wg</label>
+                <div class="select-wrap">
+                  <select class="select compact" v-model="zyskSort" @change="reloadTop10">
+                    <option v-for="opt in zyskSortOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+                  </select>
+                </div>
               </div>
             </div>
             <div id="mgr-chart-stacked" class="plotly-container compact-plot"></div>
@@ -1336,12 +1427,22 @@ createApp({
                 {{ appliedScopeLabel.text }}
               </div>
             </div>
-            <div class="filter-group">
-              <label class="filter-label">Liczba klientów (TOP N)</label>
-              <div class="select-wrap">
-                <select class="select compact" v-model.number="varianceTopN" @change="reloadVariance">
-                  <option v-for="n in topNOptions" :key="n" :value="n">{{ n }}</option>
-                </select>
+            <div class="chart-filter-row">
+              <div class="filter-group filter-topn">
+                <label class="filter-label">TOP N</label>
+                <div class="select-wrap">
+                  <select class="select compact" v-model.number="varianceTopN" @change="reloadVariance">
+                    <option v-for="n in topNOptions" :key="n" :value="n">{{ n }}</option>
+                  </select>
+                </div>
+              </div>
+              <div class="filter-group">
+                <label class="filter-label">Sortuj wg</label>
+                <div class="select-wrap">
+                  <select class="select compact" v-model="varianceSort" @change="reloadVariance">
+                    <option v-for="opt in varianceSortOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+                  </select>
+                </div>
               </div>
             </div>
             <div id="mgr-chart-variance" class="plotly-container compact-plot"></div>
@@ -1389,10 +1490,22 @@ createApp({
           <div class="predictor-grid">
             <div class="predictor-field predictor-service-field">
               <label class="input-label">Usługa</label>
-              <div class="select-wrap">
-                <select class="select" v-model="selectedServiceId">
-                  <option v-for="s in catalog" :key="s.id" :value="s.id">{{ s.id }} | {{ s.dzial }} | {{ s.usluga }}</option>
-                </select>
+              <div class="service-tree" role="tree">
+                <div
+                  v-for="row in treeRows"
+                  :key="row.key"
+                  class="tree-row"
+                  :class="{ 'tree-leaf': row.leaf, 'tree-branch': !row.leaf, selected: row.leaf && row.serviceId === selectedServiceId, expanded: !row.leaf && treeExpanded[row.key] }"
+                  :style="{ paddingLeft: (row.level * 20 + 10) + 'px' }"
+                  role="treeitem"
+                  :aria-expanded="row.leaf ? null : !!treeExpanded[row.key]"
+                  :aria-selected="row.leaf ? (row.serviceId === selectedServiceId) : null"
+                  @click="onTreeRowClick(row)"
+                >
+                  <span v-if="!row.leaf" class="tree-caret">▸</span>
+                  <span v-else class="tree-bullet">•</span>
+                  <span class="tree-label">{{ row.label }}</span>
+                </div>
               </div>
               <span v-if="projectionBillingLabel" class="billing-model-badge">{{ projectionBillingLabel }}</span>
             </div>
@@ -1542,24 +1655,34 @@ createApp({
               </div>
               <div class="dashboard-controls">
                 <span class="chart-scope-pill">{{ heatmapClientPageLabel }}</span>
-                <label class="heatmap-page-control">
+                <div class="heatmap-page-control">
                   <span class="heatmap-page-control-label">{{ heatmapMode === 'clients' ? 'Strona klientów' : 'Strona działów' }}</span>
-                  <input
-                    type="range"
-                    class="range-input heatmap-page-slider"
-                    list="heatmap-page-ticks"
-                    :min="1"
-                    :max="heatmapClientTotalPages"
-                    step="1"
-                    :value="heatmapClientPage"
-                    @input="setHeatmapClientPage($event.target.value)"
-                    :aria-label="(heatmapMode === 'clients' ? 'Strona klientów ' : 'Strona działów ') + heatmapClientPage + ' z ' + heatmapClientTotalPages"
-                  />
-                  <datalist id="heatmap-page-ticks">
-                    <option v-for="tick in heatmapPageTickValues" :key="tick" :value="tick"></option>
-                  </datalist>
+                  <div class="heatmap-page-slider-wrap">
+                    <input
+                      type="range"
+                      class="heatmap-page-slider"
+                      :min="1"
+                      :max="heatmapClientTotalPages"
+                      step="1"
+                      :value="heatmapClientPage"
+                      :disabled="heatmapClientTotalPages <= 1"
+                      @input="setHeatmapClientPage($event.target.value)"
+                      :aria-label="(heatmapMode === 'clients' ? 'Strona klientów ' : 'Strona działów ') + heatmapClientPage + ' z ' + heatmapClientTotalPages"
+                    />
+                    <div class="heatmap-page-ticks" aria-hidden="true">
+                      <button
+                        v-for="tick in heatmapPageTickValues"
+                        :key="tick"
+                        type="button"
+                        class="heatmap-page-tick"
+                        :class="{ active: tick === heatmapClientPage }"
+                        :title="'Strona ' + tick"
+                        @click="setHeatmapClientPage(tick)"
+                      ></button>
+                    </div>
+                  </div>
                   <span class="heatmap-page-control-value">{{ heatmapClientPage }} / {{ heatmapClientTotalPages }}</span>
-                </label>
+                </div>
                 <div class="heatmap-mode-switch" role="tablist" aria-label="Przełącz widok heatmapy">
                   <button
                     type="button"

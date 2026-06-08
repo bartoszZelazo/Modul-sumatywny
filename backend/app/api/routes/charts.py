@@ -604,6 +604,7 @@ def stacked_revenue_cost_top10(
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     top_n: int = Query(default=10, ge=3, le=100),
+    sort_by: str = Query(default="profit_desc"),
     db: Session = Depends(get_db),
 ) -> Response:
     merged = _client_financials(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
@@ -612,18 +613,35 @@ def stacked_revenue_cost_top10(
 
     merged = merged.copy()
     merged["profit"] = merged["revenue_net"] - merged["total_cost"]
-    top10 = merged.sort_values("profit", ascending=False).head(top_n)
+    sort_map = {
+        "profit_desc": ("profit", False),
+        "profit_asc": ("profit", True),
+    }
+    sort_col, sort_asc = sort_map.get(sort_by, ("profit", False))
+    top10 = merged.sort_values(sort_col, ascending=sort_asc).head(top_n)
 
     x_labels = top10["customer_id"].astype(int).astype(str)
     full_names = [f"{n} (ID {int(c)})" for n, c in zip(top10["customer_name"], top10["customer_id"])]
-    bar_colors = [BRAND_COLORS["blue_dark"] if v >= 0 else BRAND_COLORS["accent"] for v in top10["profit"]]
+    profits = top10["profit"].tolist()
+    profit_y = [v if v >= 0 else None for v in profits]
+    loss_y = [v if v < 0 else None for v in profits]
     fig = go.Figure()
     fig.add_trace(
         go.Bar(
             x=x_labels,
-            y=top10["profit"],
-            name="Różnica (przychód − koszt)",
-            marker_color=bar_colors,
+            y=profit_y,
+            name="Zysk",
+            marker_color=BRAND_COLORS["blue_dark"],
+            customdata=full_names,
+            hovertemplate="<b>%{customdata}</b><br>Różnica: %{y:,.2f} PLN<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            x=x_labels,
+            y=loss_y,
+            name="Strata",
+            marker_color=BRAND_COLORS["accent"],
             customdata=full_names,
             hovertemplate="<b>%{customdata}</b><br>Różnica: %{y:,.2f} PLN<extra></extra>",
         )
@@ -631,7 +649,7 @@ def stacked_revenue_cost_top10(
     fig.update_layout(
         template="plotly_white",
         barmode="relative",
-        showlegend=False,
+        showlegend=True,
         xaxis_title="ID klienta",
         yaxis_title="Różnica przychód − koszt (PLN)",
         paper_bgcolor="rgba(0,0,0,0)",
@@ -639,6 +657,7 @@ def stacked_revenue_cost_top10(
         font=dict(color=BRAND_COLORS["text"]),
         legend=dict(orientation="h", yanchor="bottom", y=1.12, xanchor="left", x=0),
         margin=dict(l=40, r=20, t=0, b=20),
+        height=420,
     )
     return Response(content=fig.to_json(), media_type="application/json")
 
@@ -650,16 +669,29 @@ def margin_variance(
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     top_n: int = Query(default=12, ge=3, le=100),
+    sort_by: str = Query(default="revenue_desc"),
     db: Session = Depends(get_db),
 ) -> Response:
     merged = _client_financials(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
     if merged.empty:
         raise HTTPException(status_code=404, detail="Brak danych do analizy odchyleń marży.")
 
-    top = merged.sort_values("revenue_net", ascending=False).head(top_n)
+    merged = merged.copy()
+    merged["margin_variance"] = merged["planned_margin_pct"] - merged["margin_pct"]
+    sort_map = {
+        "revenue_desc": ("revenue_net", False),
+        "margin_desc": ("margin_pct", False),
+        "margin_asc": ("margin_pct", True),
+        "variance_desc": ("margin_variance", False),
+    }
+    sort_col, sort_asc = sort_map.get(sort_by, ("revenue_net", False))
+    top = merged.sort_values(sort_col, ascending=sort_asc).head(top_n)
 
     x_labels = [str(int(c)) for c in top["customer_id"]]
-    full_names = [f"{n} (ID {int(c)})" for n, c in zip(top["customer_name"], top["customer_id"])]
+    customdata = [
+        [f"{n} (ID {int(c)})", float(r)]
+        for n, c, r in zip(top["customer_name"], top["customer_id"], top["revenue_net"])
+    ]
     fig = go.Figure()
     fig.add_trace(
         go.Bar(
@@ -667,8 +699,8 @@ def margin_variance(
             y=top["planned_margin_pct"],
             name="Marża planowana (brutto)",
             marker_color=BRAND_COLORS["nav_light"],
-            customdata=full_names,
-            hovertemplate="<b>%{customdata}</b><br>Plan: %{y:.2f}%<extra></extra>",
+            customdata=customdata,
+            hovertemplate="<b>%{customdata[0]}</b><br>Plan: %{y:.2f}%<br>Przychód netto: %{customdata[1]:,.0f} PLN<extra></extra>",
         )
     )
     fig.add_trace(
@@ -677,8 +709,8 @@ def margin_variance(
             y=top["margin_pct"],
             name="Marża rzeczywista (po rabatach)",
             marker_color=BRAND_COLORS["accent"],
-            customdata=full_names,
-            hovertemplate="<b>%{customdata}</b><br>Rzeczywista: %{y:.2f}%<extra></extra>",
+            customdata=customdata,
+            hovertemplate="<b>%{customdata[0]}</b><br>Rzeczywista: %{y:.2f}%<br>Przychód netto: %{customdata[1]:,.0f} PLN<extra></extra>",
         )
     )
     fig.update_layout(
@@ -691,6 +723,7 @@ def margin_variance(
         font=dict(color=BRAND_COLORS["text"]),
         legend=dict(orientation="h", yanchor="bottom", y=1.12, xanchor="left", x=0),
         margin=dict(l=40, r=20, t=0, b=20),
+        height=420,
     )
     return Response(content=fig.to_json(), media_type="application/json")
 

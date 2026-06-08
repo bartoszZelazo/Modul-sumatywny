@@ -125,8 +125,8 @@ GET  /api/charts/stacked-utilization           # wykres struktury czasu per prac
                                                # ?branch= ?drill_user_id= ?sort_by= ?utilization_page=1..N
 GET  /api/charts/stacked-utilization-branches  # lista działów (JSON {branches:[...]})
 GET  /api/charts/inflation-simulation          # ?inflation_rate=&months= (UWAGA: nieużywany przez UI, patrz §9)
-GET  /api/charts/stacked-revenue-cost-top10    # ?top_n=3..100 (domyślnie 10); 1 słupek = zysk (revenue_net - total_cost), sort wg zysku, kolor wg znaku, hover = nazwa+ID
-GET  /api/charts/margin-variance               # ?top_n=3..100 (domyślnie 12); oś X = ID klienta, hover = nazwa (customer.name + ID)
+GET  /api/charts/stacked-revenue-cost-top10    # ?top_n=3..100 (domyślnie 10); ?sort_by=profit_desc|profit_asc; 2 trace (Zysk=blue_dark / Strata=accent) z legendą, sort+head wg sort_by, hover = nazwa+ID; height=420
+GET  /api/charts/margin-variance               # ?top_n=3..100 (domyślnie 12); ?sort_by=revenue_desc|margin_desc|margin_asc|variance_desc (variance=planned_margin_pct−margin_pct); oś X = ID klienta, hover = nazwa+przychód netto (customdata 2D); height=420
 GET  /api/charts/dashboard-operational         # { left, right } — dwa figury osobno
 GET  /api/charts/dashboard-manager             # split w JS (splitManagerDashboard)
 GET  /api/charts/dashboard-executive           # split w JS (splitExecutiveDashboard)
@@ -212,13 +212,13 @@ GET  /admin/customers, /admin/services
 - Filtr okresu + multi-select klientów + chipsy aktywnych filtrów
 - Waterfall agregujący po N klientach (`_resolve_customer_ids`)
 - SLA gauge + utilization (subplot z make_subplots, height=460, t=55)
-- Predyktor rentowności z dynamicznymi polami (zależnie od `billing_model`) — **w widoku managerskim**, **liczony automatycznie** (debounce 400 ms na `selectedServiceId` + `projectionForm`, bez przycisku „Policz")
+- Predyktor rentowności z dynamicznymi polami (zależnie od `billing_model`) — **w widoku managerskim**, **liczony automatycznie** (debounce 400 ms na `selectedServiceId` + `projectionForm`, bez przycisku „Policz"). **Wybór usługi = drzewo rozwijane** (dzial → rodzaj_uslugi → podrodzaj_uslugi → usluga-liść): computed `serviceTree` (zagnieżdżone) + `treeRows` (spłaszczone wg `treeExpanded`), `onTreeRowClick` toggluje gałąź lub ustawia `selectedServiceId` na liściu, `expandPathToService` rozwija ścieżkę do zaznaczonego. Klasy `.service-tree/.tree-row/.tree-caret`. Katalog `/calculator/catalog` zwraca pełną hierarchię (bez zmian backendu).
 - Sekcja admin (edycja entry/crm_contracts inline)
 - **Trend marży** — rozszerzony tooltip: przychód, koszt, kwota marży, top klient miesiąca, top dział kosztowy; polskie nazwy miesięcy na osi X; adaptacyjne ticki (max ~8 etykiet)
 - **Struktura czasu: pracownik → klient** — 9 opcji sortowania, scroll wewnętrzny przy dużej liczbie pracowników, brak kategorii „Pozostali klienci"
 - **Heatmapa zarządcza** — tryb klientów / działów (przycisk), szare komórki = brak danych (sentinel colorscale), pionowe linie między miesiącami (xgap=2), polskie skróty miesięcy, truncate_unique dla długich nazw działów
 - Polskie UI w Plotly (modebar, tooltipy) przez `plotly-locale-pl-latest.js`
-- **Regulowany TOP N** (selektor 5–50) dla `stacked-top10` i `margin-variance` w widoku managerskim (`top10N`/`varianceTopN` → `reloadTop10`/`reloadVariance`)
+- **Regulowany TOP N** (selektor 5–50) + **selektor sortowania** dla `stacked-top10` i `margin-variance` w widoku managerskim (`top10N`/`varianceTopN` + `zyskSort`/`varianceSort` → `reloadTop10`/`reloadVariance`); sort_by steruje wyborem **i** kolejnością (model B)
 - **Margin-variance: oś X = ID klienta**, hover = pełna nazwa (`customer.name (ID …)`)
 - **Tabela managerska paginowana** (50/stronę, `managerTablePageRows`/`managerTablePageCount`); strona resetuje się przy zmianie filtra marży lub sortowania
 
