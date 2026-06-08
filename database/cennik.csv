@@ -30,3 +30,57 @@
 3.1.2;Kadry;Koszty Administracyjne;Dodatkowe czynności;---
 3.1.2.1;Kadry;Koszty Administracyjne;Dodatkowe czynności;Rh / szt  (x Ilość godzin)
 3.1.2.2;Kadry;Koszty Administracyjne;Dodatkowe czynności;Kwota ustalona
+4;HR Consulting;---;---;---
+4.1;HR Consulting;Rekrutacja;---;---
+4.1.1;HR Consulting;Rekrutacja;Rekrutacja stała;---
+4.1.1.1;HR Consulting;Rekrutacja;Rekrutacja stała;Success fee (Kwota ustalona)
+4.1.1.2;HR Consulting;Rekrutacja;Rekrutacja stała;Rh / szt  (x Ilość godzin)
+4.2;HR Consulting;Doradztwo HR;---;---
+4.2.1;HR Consulting;Doradztwo HR;Audyt HR;---
+4.2.1.1;HR Consulting;Doradztwo HR;Audyt HR;Opłata miesięczna
+4.2.1.2;HR Consulting;Doradztwo HR;Audyt HR;Kwota ustalona
+5;Consumer Goods;---;---;---
+5.1;Consumer Goods;Obsługa Klienta;---;---
+5.1.1;Consumer Goods;Obsługa Klienta;Wsparcie sprzedaży;---
+5.1.1.1;Consumer Goods;Obsługa Klienta;Wsparcie sprzedaży;Rh / szt  (x Ilość godzin)
+5.1.1.2;Consumer Goods;Obsługa Klienta;Wsparcie sprzedaży;Opłata miesięczna
+5.2;Consumer Goods;Logistyka;---;---
+5.2.1;Consumer Goods;Logistyka;Zarządzanie zapasami;---
+5.2.1.1;Consumer Goods;Logistyka;Zarządzanie zapasami;Kwota ustalona
+5.2.1.2;Consumer Goods;Logistyka;Zarządzanie zapasami;Stawka (x ilość)
+6;ISO/RODO;---;---;---
+6.1;ISO/RODO;Bezpieczeństwo Informacji;---;---
+6.1.1;ISO/RODO;Bezpieczeństwo Informacji;Audyt ISO 27001;---
+6.1.1.1;ISO/RODO;Bezpieczeństwo Informacji;Audyt ISO 27001;Kwota ustalona
+6.1.1.2;ISO/RODO;Bezpieczeństwo Informacji;Audyt ISO 27001;Rh / szt  (x Ilość godzin)
+6.2;ISO/RODO;Ochrona Danych (RODO);---;---
+6.2.1;ISO/RODO;Ochrona Danych (RODO);Inspektor IOD;---
+6.2.1.1;ISO/RODO;Ochrona Danych (RODO);Inspektor IOD;Opłata miesięczna
+6.2.1.2;ISO/RODO;Ochrona Danych (RODO);Inspektor IOD;Stawka (x liczba osób)
+7;Zespół ds. Personalnych;---;---;---
+7.1;Zespół ds. Personalnych;Administracja Personalna;---;---
+7.1.1;Zespół ds. Personalnych;Administracja Personalna;Akta osobowe;---
+7.1.1.1;Zespół ds. Personalnych;Administracja Personalna;Akta osobowe;Rh / szt  (x Ilość godzin)
+7.1.1.2;Zespół ds. Personalnych;Administracja Personalna;Akta osobowe;Kwota ustalona
+7.2;Zespół ds. Personalnych;Szkolenia;---;---
+7.2.1;Zespół ds. Personalnych;Szkolenia;Szkolenia BHP;---
+7.2.1.1;Zespół ds. Personalnych;Szkolenia;Szkolenia BHP;Stawka (x liczba osób)
+7.2.1.2;Zespół ds. Personalnych;Szkolenia;Szkolenia BHP;Opłata miesięczna
+8;Obszar Usług Kadrowo-Płacowych;---;---;---
+8.1;Obszar Usług Kadrowo-Płacowych;Outsourcing Kadr i Płac;---;---
+8.1.1;Obszar Usług Kadrowo-Płacowych;Outsourcing Kadr i Płac;Pełna obsługa;---
+8.1.1.1;Obszar Usług Kadrowo-Płacowych;Outsourcing Kadr i Płac;Pełna obsługa;Opłata miesięczna
+8.1.1.2;Obszar Usług Kadrowo-Płacowych;Outsourcing Kadr i Płac;Pełna obsługa;Stawka (x liczba osób)
+8.2;Obszar Usług Kadrowo-Płacowych;Rozliczenia ZUS;---;---
+8.2.1;Obszar Usług Kadrowo-Płacowych;Rozliczenia ZUS;Deklaracje;---
+8.2.1.1;Obszar Usług Kadrowo-Płacowych;Rozliczenia ZUS;Deklaracje;Rh / szt  (x Ilość godzin)
+8.2.1.2;Obszar Usług Kadrowo-Płacowych;Rozliczenia ZUS;Deklaracje;Kwota ustalona
+9;Wdrożeń IT;---;---;---
+9.1;Wdrożeń IT;Systemy ERP;---;---
+9.1.1;Wdrożeń IT;Systemy ERP;Wdrożenie;---
+9.1.1.1;Wdrożeń IT;Systemy ERP;Wdrożenie;Koszt wdrożenia (Kwota ustalona)
+9.1.1.2;Wdrożeń IT;Systemy ERP;Wdrożenie;Opłata miesięczna
+9.2;Wdrożeń IT;Wsparcie Techniczne;---;---
+9.2.1;Wdrożeń IT;Wsparcie Techniczne;Helpdesk;---
+9.2.1.1;Wdrożeń IT;Wsparcie Techniczne;Helpdesk;Rh / szt  (x Ilość godzin)
+9.2.1.2;Wdrożeń IT;Wsparcie Techniczne;Helpdesk;Opłata miesięczna
