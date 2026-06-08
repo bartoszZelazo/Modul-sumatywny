@@ -64,26 +64,34 @@ Zakresy:
 
 ---
 
-## Terminowość SLA
+## Wskaźniki rentowności operacyjnej (lewy panel `dashboard-operational`)
+
+3 gauge liczone z prawdziwych danych (`_client_financials` + `_revenue_dataframe`). Zastąpiły dawny syntetyczny SLA + utilization.
 
 ```
-billable_hours     = godziny gdzie rodzaj_czynnosci_nazwa NIE zawiera "administracyjne"
-non_billable_hours = pozostałe godziny
-utilization_rate   = billable_hours / total_hours × 100
-sla_rate           = min(99,  80 + utilization_rate × 0,18)
+# 1. Koszt / Przychód (%)
+cost_to_revenue_pct = Σ total_cost / Σ revenue_net × 100        (np. 24,1%)
+
+# 2. % klientów spełniających próg marży (parametr margin_threshold, domyślnie 20)
+margin_pct(klient)  = (1 − koszt/przychód) × 100 = margin_amount / revenue_net × 100
+clients_meeting     = liczba klientów gdzie margin_pct ≥ margin_threshold
+clients_meeting_pct = clients_meeting / liczba_wszystkich_klientów × 100   # mianownik = WSZYSCY klienci
+
+# 3. Średni rabat (%)
+avg_discount_pct    = średnia discount_pct po kontraktach crm_contracts
 ```
 
-SLA to syntetyczny KPI pochodny od utilization — nie jest mierzony bezpośrednio, lecz szacowany na podstawie udziału godzin billable.
+Wszystkie realne. Próg `margin_threshold` z pola input w UI (`operationalMarginThreshold`, `@change` → `reloadOperationalKpis`).
 
 ---
 
-## Utilization Rate
+## Utilization Rate (donut operacyjny)
 
 ```
-utilization_rate = billable_hours / total_hours × 100
+utilization (udział) = billable_hours / total_hours × 100
 ```
 
-Godziny **non-billable** = czynności administracyjne (wykrywane po nazwie).
+Pokazywany jako udział w **donucie** (billable / non-billable / backlog), nie jako osobny gauge. Godziny **non-billable** = czynności administracyjne (wykrywane po nazwie / `czynnosc_id = 2`).
 
 ---
 

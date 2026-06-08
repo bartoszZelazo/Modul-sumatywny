@@ -2354,7 +2354,7 @@ input {
 
 .operational-dashboard-grid {
     display: grid;
-    grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.45fr);
+    grid-template-columns: minmax(320px, 1.5fr) minmax(0, 1fr);
     gap: 12px;
     width: 100%;
 }
@@ -2362,6 +2362,19 @@ input {
 .operational-left-panel .plotly-container.compact-plot,
 .operational-right-panel .plotly-container.compact-plot {
     min-height: 460px;
+}
+
+.operational-kpi-controls {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.kpi-threshold-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
 }
 
 .sunburst-full-width {

@@ -49,6 +49,7 @@ createApp({
 
       managerSort: { col: "revenue_net", dir: "desc" },
 
+      operationalMarginThreshold: 20,
       top10N: 10,
       varianceTopN: 10,
       topNOptions: [5, 8, 10, 15, 20, 30, 50],
@@ -657,16 +658,24 @@ createApp({
       const scatterLayout = {
         ...commonLayout,
         hovermode: "closest",
+        separators: ". ",
+        margin: { l: 80, r: 30, t: 48, b: 64 },
         xaxis: {
-          title: { text: "Przychód ze sprzedaży", standoff: 12 },
+          title: { text: "Koszty", standoff: 20 },
           automargin: true,
           zeroline: false,
+          tickformat: ",.0f",
+          ticksuffix: " PLN",
+          ticklabelstandoff: 8,
         },
         yaxis: {
-          title: { text: "Zysk", standoff: 12 },
+          title: { text: "Przychód", standoff: 20 },
           automargin: true,
           zeroline: true,
           zerolinecolor: "rgba(100, 116, 139, 0.35)",
+          tickformat: ",.0f",
+          ticksuffix: " PLN",
+          ticklabelstandoff: 8,
         },
       };
 
@@ -874,11 +883,19 @@ createApp({
     },
 
     async _loadOperationalCharts() {
-      const operationalDashboard = await this.fetchChart("/dashboard-operational");
+      const operationalDashboard = await this.fetchChart("/dashboard-operational", { margin_threshold: this.operationalMarginThreshold });
       await this._renderBatch([
         { id: "op-chart-waterfall", req: this.fetchChart("/waterfall-profitability") },
         { id: "op-chart-bullet", req: this.fetchChart("/bullet-progress") },
       ]);
+      await this.renderPlot("op-chart-sla", operationalDashboard.left);
+      await this.renderPlot("op-chart-mix", operationalDashboard.right);
+    },
+
+    async reloadOperationalKpis() {
+      const threshold = Math.min(100, Math.max(0, this.toNumber(this.operationalMarginThreshold)));
+      this.operationalMarginThreshold = threshold;
+      const operationalDashboard = await this.fetchChart("/dashboard-operational", { margin_threshold: threshold });
       await this.renderPlot("op-chart-sla", operationalDashboard.left);
       await this.renderPlot("op-chart-mix", operationalDashboard.right);
     },
@@ -1120,8 +1137,9 @@ createApp({
           paper_bgcolor: "rgba(0,0,0,0)",
           plot_bgcolor: "#f7f6fb",
           legend: { orientation: "h", yanchor: "bottom", y: 1.12, xanchor: "left", x: 0 },
-          margin: { l: 80, r: 40, t: 20, b: 40 },
-          yaxis: { title: { text: "PLN / rok", standoff: 12 }, automargin: true },
+          margin: { l: 90, r: 40, t: 20, b: 50 },
+          xaxis: { automargin: true, ticklabelstandoff: 8 },
+          yaxis: { title: { text: "PLN / rok", standoff: 20 }, automargin: true, ticklabelstandoff: 8 },
         },
       };
       // billing label moved to header button; no chart annotation here
@@ -1298,14 +1316,28 @@ createApp({
           <article class="card panel chart-panel operational-left-panel">
             <div class="chart-header-row">
               <div>
-                <h3>Terminowość SLA i utilization</h3>
-                <p class="panel-desc">Wskaźniki pokazują bieżącą efektywność operacyjną.</p>
+                <h3>Wskaźniki rentowności operacyjnej</h3>
+                <p class="panel-desc">Koszt/przychód, % klientów z marżą ≥ próg, średni rabat.</p>
               </div>
-              <div
-                :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
-              >
-                <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
-                {{ appliedScopeLabel.text }}
+              <div class="operational-kpi-controls">
+                <label class="kpi-threshold-field">
+                  <span class="filter-label">Min. marża (%)</span>
+                  <input
+                    class="input narrow"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    v-model.number="operationalMarginThreshold"
+                    @change="reloadOperationalKpis"
+                  />
+                </label>
+                <div
+                  :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
+                >
+                  <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
+                  {{ appliedScopeLabel.text }}
+                </div>
               </div>
             </div>
             <div id="op-chart-sla" class="plotly-container compact-plot"></div>
@@ -1315,7 +1347,6 @@ createApp({
             <div class="chart-header-row">
               <div>
                 <h3>Billable / non-billable / backlog</h3>
-                <p class="panel-desc">Donut chart po prawej stronie z osobną legendą dla podziału godzin.</p>
               </div>
               <div
                 :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
@@ -1723,8 +1754,8 @@ createApp({
             <div id="exec-chart-heatmap" class="plotly-container exec-plot"></div>
           </article>
           <article class="card panel chart-panel exec-chart-panel">
-            <h3>Scatter plot punktowy zysku wg usług</h3>
-            <p class="panel-desc">Każdy punkt pokazuje przychód netto i zysk dla usługi, a kolor koduje wynik.</p>
+            <h3>Analiza rentowności usług: Przychód vs Koszty</h3>
+            <p class="panel-desc">Oś X = koszty, oś Y = przychód, wielkość bąbla = dochód (przychód − koszty), kolor = zysk.</p>
             <div id="exec-chart-scatter" class="plotly-container exec-plot"></div>
           </article>
         </div>

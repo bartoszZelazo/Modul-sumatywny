@@ -128,10 +128,12 @@ GET  /api/charts/inflation-simulation          # ?inflation_rate=&months= (UWAGA
 GET  /api/charts/stacked-revenue-cost-top10    # ?top_n=3..100 (domyślnie 10); ?sort_by=profit_desc|profit_asc; 2 trace (Zysk=blue_dark / Strata=accent) z legendą, sort+head wg sort_by, hover = nazwa+ID; height=420
 GET  /api/charts/margin-variance               # ?top_n=3..100 (domyślnie 12); ?sort_by=revenue_desc|margin_desc|margin_asc|variance_desc (variance=planned_margin_pct−margin_pct); oś X = ID klienta, hover = nazwa+przychód netto (customdata 2D); height=420
 GET  /api/charts/dashboard-operational         # { left, right } — dwa figury osobno
+                                               # ?margin_threshold=0..100 (domyślnie 20); left = 3 gauge: Koszt/Przychód %, % klientów z marżą ≥ próg (denom = wszyscy klienci), Średni rabat %; right = donut billable/non-billable/backlog
 GET  /api/charts/dashboard-manager             # split w JS (splitManagerDashboard)
-GET  /api/charts/dashboard-executive           # split w JS (splitExecutiveDashboard)
+GET  /api/charts/dashboard-executive           # split w JS (splitExecutiveDashboard) → heatmap + scatter
                                                # ?heatmap_mode=departments|clients (domyślnie: departments)
                                                # ?heatmap_page=1..N (obie tryby; clients = 25 / strona, departments = 10 / strona)
+                                               # scatter „Analiza rentowności usług": oś X = Koszty (labor_cost), Y = Przychód (revenue_net), wielkość bąbla = |Dochód| (profit), kolor = zysk; tooltip Usługa/Dział/Przychód/Zysk/Koszty/Liczba klientów; osie + separatory ustawiane w splitExecutiveDashboard (separators ". ", tickformat ",.0f", ticksuffix " PLN")
 GET  /api/charts/bullet-progress               # ?top_n=3..50 (domyślnie 8); UWAGA: brak kontenera w UI (loader fetchuje, renderPlot no-op)
 
 GET  /admin                                    # listy tabel administracyjnych
@@ -164,7 +166,7 @@ GET  /admin/customers, /admin/services
 6. **`160` = norma godzin/miesiąc** — magic number używany przy `stawka / 160`. Globalna stała (nie ma pliku z konfigiem).
 7. **Filtr klienta: dwa parametry** — `customer_id` (1 klient) **lub** `customer_ids` (CSV). Helper: `_resolve_customer_ids` w `charts.py:28`.
 8. **`filters` vs `appliedFilters`** w `app.js` — pierwszy to pending (inputy), drugi to faktyczny stan wykresów. Sync przez `applyFilters()` / debounce `scheduleFilterSync()`.
-9. **SLA jest syntetyczny:** `min(99, 80 + utilization × 0.18)`. Backlog też: `non_billable × 0.35`. Patrz `OBLICZENIA.md`.
+9. **SLA usunięty z panelu operacyjnego** — lewy panel `dashboard-operational` to teraz 3 realne gauge (Koszt/Przychód %, % klientów z marżą ≥ `margin_threshold`, Średni rabat %), liczone z `_client_financials` + `_revenue_dataframe`. Donut (right) nadal ma syntetyczny **Backlog** = `non_billable × 0.35`. Patrz `OBLICZENIA.md`.
 10. **Billing model** wykrywany ze stringa w `cennik.usluga` (słowa: „kwota ustalona", „x ilość", „rh / szt", „opłata miesięczna"). Mapowanie w `calculator.py` i powielone w `app.js` (computed `selectedService`, `projectionShowHours/Units`).
 11. **`dashboard-operational` zwraca `{left, right}`** (dwa figury). `dashboard-manager`/`-executive` zwracają jeden figure rozbijany w JS przez `splitManagerDashboard` / `splitExecutiveDashboard`.
 12. **Stare/martwe niedopuszczalne** — nie wprowadzaj `// removed` / re-exportów, projekt jest mały, można po prostu usuwać.
@@ -185,7 +187,7 @@ GET  /admin/customers, /admin/services
 - **Język UI:** polski. Wszystkie etykiety, tooltipy, błędy → polski.
 - **Komentarze:** minimum. Tylko gdy WHY nie jest oczywiste. Nie pisać docstringów >1 linii.
 - **Style:** klasy CSS kebab-case, BEM-ish (`operational-left-panel`, `multiselect-dropdown`). `styles.css` jest długi ale segmentowany komentarzami — `Grep` po sekcji szybciej niż czytanie całości.
-- **Plotly layout** — używaj `BRAND_COLORS` z `charts.py:16`. Dla osi: `automargin: true` + `standoff` (uniknięcie nakładania, patrz oś Y w predyktorze).
+- **Plotly layout** — używaj `BRAND_COLORS` z `charts.py:16`. Dla osi: `automargin: true` + `title.standoff: 20` + `ticklabelstandoff: 8` (etykiety nie stykają się z wykresem — stosowane na scatter + wszystkich wykresach managerskich). Separator tysięcy/dziesiętny per-figure: `layout.separators` (np. `". "` = spacja tysięcy, kropka dziesiętna — nadpisuje pl-locale).
 - **Daty:** ISO `YYYY-MM-DD` w API, `DD.MM.YYYY` w UI gdy formatowane.
 - **Liczby:** `formatCurrency` / `formatPercent` w `app.js:308-317`. PLN.
 
@@ -211,7 +213,7 @@ GET  /admin/customers, /admin/services
 - 3 widoki (operational/manager/executive) z osobnymi zestawami wykresów
 - Filtr okresu + multi-select klientów + chipsy aktywnych filtrów
 - Waterfall agregujący po N klientach (`_resolve_customer_ids`)
-- SLA gauge + utilization (subplot z make_subplots, height=460, t=55)
+- Panel operacyjny: 3 gauge rentowności (Koszt/Przychód %, % klientów z marżą ≥ próg z polem input, Średni rabat %) + donut billable/non-billable/backlog (subplot, height=460)
 - Predyktor rentowności z dynamicznymi polami (zależnie od `billing_model`) — **w widoku managerskim**, **liczony automatycznie** (debounce 400 ms na `selectedServiceId` + `projectionForm`, bez przycisku „Policz"). **Wybór usługi = drzewo rozwijane** (dzial → rodzaj_uslugi → podrodzaj_uslugi → usluga-liść): computed `serviceTree` (zagnieżdżone) + `treeRows` (spłaszczone wg `treeExpanded`), `onTreeRowClick` toggluje gałąź lub ustawia `selectedServiceId` na liściu, `expandPathToService` rozwija ścieżkę do zaznaczonego. Klasy `.service-tree/.tree-row/.tree-caret`. Katalog `/calculator/catalog` zwraca pełną hierarchię (bez zmian backendu). **Cennik = 9 działów** (IT, Płace, Kadry, HR Consulting, Consumer Goods, ISO/RODO, Zespół ds. Personalnych, Obszar Usług Kadrowo-Płacowych, Wdrożeń IT); nazwy `dzial` dobrane tak, by `jednostka ILIKE %dzial%` w `_department_rate` trafiało w realne jednostki org (te same co heatmapa działowa). Zmiana cennik.csv → reseed `docker-compose down -v && up`.
 - Sekcja admin (edycja entry/crm_contracts inline)
 - **Trend marży** — rozszerzony tooltip: przychód, koszt, kwota marży, top klient miesiąca, top dział kosztowy; polskie nazwy miesięcy na osi X; adaptacyjne ticki (max ~8 etykiet)
@@ -223,7 +225,7 @@ GET  /admin/customers, /admin/services
 - **Tabela managerska paginowana** (50/stronę, `managerTablePageRows`/`managerTablePageCount`); strona resetuje się przy zmianie filtra marży lub sortowania
 
 **Świadome uproszczenia / fake dane:**
-- SLA i backlog to **syntetyczne KPI** (nie pochodzą z prawdziwych pomiarów)
+- Backlog (donut operacyjny) to **syntetyczne KPI** (`non_billable × 0.35`, nie z prawdziwych pomiarów). SLA usunięty.
 - `crm_contracts` to dane testowe, nie real CRM
 - Brak autentykacji / autoryzacji
 - Brak walidacji wejść poza `_resolve_customer_ids`

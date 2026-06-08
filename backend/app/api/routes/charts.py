@@ -404,16 +404,20 @@ def _stacked_utilization_figure(
     fig.update_layout(
         template="plotly_white",
         barmode="stack",
-        xaxis_title=x_axis_title,
-        yaxis_title=y_axis_title,
         legend_title_text="Klient",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),
         height=height,
-        margin=dict(l=30, r=30, t=30, b=60),
-        xaxis=dict(automargin=True),
-        yaxis=dict(automargin=True, categoryorder="array", categoryarray=y_axis_order if drill_user_id is None else list(reversed(y_labels))),
+        margin=dict(l=50, r=30, t=30, b=80),
+        xaxis=dict(title=dict(text=x_axis_title, standoff=20), automargin=True, ticklabelstandoff=8),
+        yaxis=dict(
+            title=dict(text=y_axis_title, standoff=20),
+            automargin=True,
+            ticklabelstandoff=8,
+            categoryorder="array",
+            categoryarray=y_axis_order if drill_user_id is None else list(reversed(y_labels)),
+        ),
         bargap=0.18,
         annotations=[
             dict(
@@ -650,13 +654,13 @@ def stacked_revenue_cost_top10(
         template="plotly_white",
         barmode="relative",
         showlegend=True,
-        xaxis_title="ID klienta",
-        yaxis_title="Różnica przychód − koszt (PLN)",
+        xaxis=dict(title=dict(text="ID klienta", standoff=20), automargin=True, ticklabelstandoff=8),
+        yaxis=dict(title=dict(text="Różnica przychód − koszt (PLN)", standoff=20), automargin=True, ticklabelstandoff=8),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),
         legend=dict(orientation="h", yanchor="bottom", y=1.12, xanchor="left", x=0),
-        margin=dict(l=40, r=20, t=0, b=20),
+        margin=dict(l=60, r=20, t=0, b=40),
         height=420,
     )
     return Response(content=fig.to_json(), media_type="application/json")
@@ -716,13 +720,13 @@ def margin_variance(
     fig.update_layout(
         template="plotly_white",
         barmode="group",
-        xaxis=dict(title="ID klienta", automargin=True),
-        yaxis_title="Marża (%)",
+        xaxis=dict(title=dict(text="ID klienta", standoff=20), automargin=True, ticklabelstandoff=8),
+        yaxis=dict(title=dict(text="Marża (%)", standoff=20), automargin=True, ticklabelstandoff=8),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),
         legend=dict(orientation="h", yanchor="bottom", y=1.12, xanchor="left", x=0),
-        margin=dict(l=40, r=20, t=0, b=20),
+        margin=dict(l=60, r=20, t=0, b=40),
         height=420,
     )
     return Response(content=fig.to_json(), media_type="application/json")
@@ -734,9 +738,11 @@ def dashboard_operational(
     customer_ids: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
+    margin_threshold: float = Query(default=20.0, ge=0, le=100),
     db: Session = Depends(get_db),
 ) -> Response:
-    labor_df = _labor_dataframe(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
+    scope_ids = _resolve_customer_ids(customer_id, customer_ids)
+    labor_df = _labor_dataframe(db, start_date, end_date, scope_ids)
     if labor_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych do dashboardu operacyjnego.")
 
@@ -752,17 +758,43 @@ def dashboard_operational(
     billable_hours = float(labor_df.loc[billable_mask, "hours"].sum())
     non_billable_hours = float(labor_df.loc[non_billable_mask, "hours"].sum())
     total_hours = max(float(labor_df["hours"].sum()), 1.0)
-    utilization_rate = (billable_hours / total_hours) * 100.0
-    sla_rate = min(99.0, 80.0 + utilization_rate * 0.18)
     backlog_hours = max(0.0, (non_billable_hours * 0.35))
 
-    left_fig = make_subplots(rows=2, cols=1, specs=[[{"type": "indicator"}], [{"type": "indicator"}]], vertical_spacing=0.24)
+    # KPI finansowe (przychód vs koszt) per klient
+    financials = _client_financials(db, start_date, end_date, scope_ids)
+    if financials.empty:
+        cost_to_revenue_pct = 0.0
+        clients_meeting_pct = 0.0
+    else:
+        total_revenue = float(financials["revenue_net"].sum())
+        total_cost_fin = float(financials["total_cost"].sum())
+        cost_to_revenue_pct = (total_cost_fin / total_revenue * 100.0) if total_revenue > 0 else 0.0
+        clients_total = len(financials)
+        clients_meeting = int((financials["margin_pct"] >= margin_threshold).sum())
+        clients_meeting_pct = (clients_meeting / clients_total * 100.0) if clients_total > 0 else 0.0
+
+    discount_df = _revenue_dataframe(db, start_date, end_date, scope_ids)
+    avg_discount_pct = float(discount_df["discount_pct"].astype(float).mean()) if not discount_df.empty else 0.0
+
+    # Featured KPI (klienci z marżą) na górze pełną szerokością, pod nim 2 mniejsze gauge obok siebie
+    left_fig = make_subplots(
+        rows=2,
+        cols=2,
+        specs=[
+            [{"type": "indicator", "colspan": 2}, None],
+            [{"type": "indicator"}, {"type": "indicator"}],
+        ],
+        row_heights=[0.54, 0.46],
+        vertical_spacing=0.22,
+        horizontal_spacing=0.10,
+    )
     left_fig.add_trace(
         go.Indicator(
             mode="gauge+number",
-            value=sla_rate,
-            title={"text": "Terminowość SLA (%)"},
-            gauge={"axis": {"range": [0, 100]}, "bar": {"color": BRAND_COLORS["accent"]}},
+            value=clients_meeting_pct,
+            number={"suffix": "%", "font": {"size": 30}},
+            title={"text": f"Klienci z marżą ≥ {margin_threshold:.0f}%", "font": {"size": 14}},
+            gauge={"axis": {"range": [0, 100]}, "bar": {"color": BRAND_COLORS["blue_dark"]}},
         ),
         row=1,
         col=1,
@@ -770,12 +802,24 @@ def dashboard_operational(
     left_fig.add_trace(
         go.Indicator(
             mode="gauge+number",
-            value=utilization_rate,
-            title={"text": "Utilization Rate (%)"},
-            gauge={"axis": {"range": [0, 100]}, "bar": {"color": BRAND_COLORS["blue_dark"]}},
+            value=cost_to_revenue_pct,
+            number={"suffix": "%", "font": {"size": 30}},
+            title={"text": "Koszt / Przychód (%)", "font": {"size": 14}},
+            gauge={"axis": {"range": [0, 100]}, "bar": {"color": BRAND_COLORS["accent"]}},
         ),
         row=2,
         col=1,
+    )
+    left_fig.add_trace(
+        go.Indicator(
+            mode="gauge+number",
+            value=avg_discount_pct,
+            number={"suffix": "%", "font": {"size": 30}},
+            title={"text": "Średni rabat (%)", "font": {"size": 14}},
+            gauge={"axis": {"range": [0, 100]}, "bar": {"color": BRAND_COLORS["nav_light"]}},
+        ),
+        row=2,
+        col=2,
     )
     left_fig.update_layout(
         template="plotly_white",
@@ -805,8 +849,8 @@ def dashboard_operational(
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),
-        legend=dict(orientation="v", yanchor="middle", y=0.5, xanchor="left", x=1.02),
-        margin=dict(l=20, r=200, t=20, b=20),
+        legend=dict(orientation="h", yanchor="bottom", y=1.04, xanchor="center", x=0.5),
+        margin=dict(l=20, r=20, t=55, b=20),
         height=420,
     )
     return JSONResponse(content={"left": left_fig.to_plotly_json(), "right": right_fig.to_plotly_json()})
@@ -959,17 +1003,19 @@ def dashboard_manager(
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),
-        margin=dict(l=40, r=20, t=80, b=40),
+        margin=dict(l=60, r=20, t=80, b=55),
         xaxis=dict(
-            title="Miesiąc",
+            title=dict(text="Miesiąc", standoff=20),
+            ticklabelstandoff=8,
+            automargin=True,
             tickmode="array",
             tickvals=tick_subset["month"].tolist(),
             ticktext=tick_subset["month_label_short"].tolist(),
             tickangle=0,
         ),
-        yaxis=dict(title="Marża (%)"),
-        xaxis2=dict(title="Wielkość zespołu"),
-        yaxis2=dict(title="Marża (%)"),
+        yaxis=dict(title=dict(text="Marża (%)", standoff=20), ticklabelstandoff=8, automargin=True),
+        xaxis2=dict(title=dict(text="Wielkość zespołu", standoff=20), ticklabelstandoff=8, automargin=True),
+        yaxis2=dict(title=dict(text="Marża (%)", standoff=20), ticklabelstandoff=8, automargin=True),
     )
     return Response(content=fig.to_json(), media_type="application/json")
 
@@ -1199,10 +1245,10 @@ def dashboard_executive(
     scatter_df["bubble_size"] = scatter_df["profit"].abs().clip(lower=1.0)
     bubble_scale = max(float(scatter_df["bubble_size"].max()), 1.0)
     scatter = go.Scatter(
-        x=scatter_df["revenue_net"].tolist(),
-        y=scatter_df["profit"].tolist(),
+        x=scatter_df["labor_cost"].tolist(),
+        y=scatter_df["revenue_net"].tolist(),
         mode="markers",
-        customdata=scatter_df[["dzial", "service_label", "labor_cost", "customers"]].values.tolist(),
+        customdata=scatter_df[["dzial", "service_label", "profit", "customers"]].values.tolist(),
         marker=dict(
             size=(scatter_df["bubble_size"] / bubble_scale * 42 + 10).tolist(),
             color=scatter_df["profit"].tolist(),
@@ -1221,9 +1267,9 @@ def dashboard_executive(
         hovertemplate=(
             "<b>%{customdata[1]}</b><br>"
             "Dział: %{customdata[0]}<br>"
-            "Zysk: %{y:,.2f} PLN<br>"
-            "Przychód ze sprzedaży: %{x:,.2f} PLN<br>"
-            "Koszt robocizny: %{customdata[2]:,.2f} PLN<br>"
+            "Przychód: %{y:,.2f} PLN<br>"
+            "Zysk: %{customdata[2]:,.2f} PLN<br>"
+            "Koszty: %{x:,.2f} PLN<br>"
             "Liczba klientów: %{customdata[3]}<extra></extra>"
         ),
     )
