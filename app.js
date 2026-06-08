@@ -1639,11 +1639,11 @@ createApp({
             <table class="data-table">
               <thead>
                 <tr>
-                  <th class="sortable" @click="sortManagerBy('label')">Klient <span class="sort-icon">{{ sortIcon('label') }}</span></th>
-                  <th class="sortable" @click="sortManagerBy('revenue_net')">Przychód netto <span class="sort-icon">{{ sortIcon('revenue_net') }}</span></th>
-                  <th class="sortable" @click="sortManagerBy('total_cost')">Koszt <span class="sort-icon">{{ sortIcon('total_cost') }}</span></th>
+                  <th :class="['sortable', { 'active-sort': managerSort.col === 'label' }]" @click="sortManagerBy('label')">Klient <span class="sort-icon">{{ sortIcon('label') }}</span></th>
+                  <th :class="['sortable', { 'active-sort': managerSort.col === 'revenue_net' }]" @click="sortManagerBy('revenue_net')">Przychód netto <span class="sort-icon">{{ sortIcon('revenue_net') }}</span></th>
+                  <th :class="['sortable', { 'active-sort': managerSort.col === 'total_cost' }]" @click="sortManagerBy('total_cost')">Koszt <span class="sort-icon">{{ sortIcon('total_cost') }}</span></th>
                   <th>Marża PLN</th>
-                  <th class="sortable" @click="sortManagerBy('margin_pct')">Marża % <span class="sort-icon">{{ sortIcon('margin_pct') }}</span></th>
+                  <th :class="['sortable', { 'active-sort': managerSort.col === 'margin_pct' }]" @click="sortManagerBy('margin_pct')">Marża % <span class="sort-icon">{{ sortIcon('margin_pct') }}</span></th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -1667,9 +1667,9 @@ createApp({
             </table>
           </div>
           <div class="table-pagination" v-if="managerTablePageCount > 1">
-            <button class="select compact" :disabled="managerTablePage <= 1" @click="managerTablePage--">‹ Poprzednia</button>
+            <button type="button" class="pagination-btn" :disabled="managerTablePage <= 1" @click="managerTablePage--">‹ Poprzednia</button>
             <span class="pagination-info">Strona {{ managerTablePage }} z {{ managerTablePageCount }}</span>
-            <button class="select compact" :disabled="managerTablePage >= managerTablePageCount" @click="managerTablePage++">Następna ›</button>
+            <button type="button" class="pagination-btn" :disabled="managerTablePage >= managerTablePageCount" @click="managerTablePage++">Następna ›</button>
           </div>
         </article>
 
