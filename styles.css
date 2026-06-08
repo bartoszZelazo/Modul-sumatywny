@@ -1636,7 +1636,7 @@ input {
 }
 
 .predictor-service-field .service-tree {
-    grid-column: 1;
+    grid-column: 1 / -1;
     grid-row: 2;
 }
 
@@ -1709,9 +1709,7 @@ input {
 }
 
 .predictor-service-field .billing-model-badge {
-    grid-column: 2;
-    grid-row: 2;
-    align-self: center;
+    display: none;
 }
 
 .billing-model-badge {
@@ -2625,6 +2623,11 @@ input {
     margin: 0 0 4px;
     overflow-wrap: anywhere;
     word-break: break-word;
+}
+
+.chart-controls .billing-btn {
+    padding: 6px 10px;
+    font-weight: 700;
 }
 
 .utilization-controls {

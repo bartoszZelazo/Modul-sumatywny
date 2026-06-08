@@ -1221,8 +1221,8 @@ def dashboard_executive(
         hovertemplate=(
             "<b>%{customdata[1]}</b><br>"
             "Dział: %{customdata[0]}<br>"
-            "Przychód netto: %{x:,.2f} PLN<br>"
             "Zysk: %{y:,.2f} PLN<br>"
+            "Przychód ze sprzedaży: %{x:,.2f} PLN<br>"
             "Koszt robocizny: %{customdata[2]:,.2f} PLN<br>"
             "Liczba klientów: %{customdata[3]}<extra></extra>"
         ),

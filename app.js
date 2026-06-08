@@ -50,7 +50,7 @@ createApp({
       managerSort: { col: "revenue_net", dir: "desc" },
 
       top10N: 10,
-      varianceTopN: 12,
+      varianceTopN: 10,
       topNOptions: [5, 8, 10, 15, 20, 30, 50],
       zyskSort: "profit_desc",
       zyskSortOptions: [
@@ -524,6 +524,13 @@ createApp({
         this.toast.visible = false;
       }, duration);
     },
+    showBillingInfo() {
+      if (this.projectionBillingLabel) {
+        this.showToast('Model rozliczenia: ' + this.projectionBillingLabel, 'info', 2600);
+      } else {
+        this.showToast('Brak wybranego modelu rozliczenia', 'warn', 2600);
+      }
+    },
     async renderPlot(id, figure) {
       await this.$nextTick();
       const el = document.getElementById(id);
@@ -651,7 +658,7 @@ createApp({
         ...commonLayout,
         hovermode: "closest",
         xaxis: {
-          title: { text: "Przychód netto", standoff: 12 },
+          title: { text: "Przychód ze sprzedaży", standoff: 12 },
           automargin: true,
           zeroline: false,
         },
@@ -1113,10 +1120,11 @@ createApp({
           paper_bgcolor: "rgba(0,0,0,0)",
           plot_bgcolor: "#f7f6fb",
           legend: { orientation: "h", yanchor: "bottom", y: 1.12, xanchor: "left", x: 0 },
-          margin: { l: 80, r: 20, t: 20, b: 40 },
+          margin: { l: 80, r: 40, t: 20, b: 40 },
           yaxis: { title: { text: "PLN / rok", standoff: 12 }, automargin: true },
         },
       };
+      // billing label moved to header button; no chart annotation here
       await this.renderPlot("mgr-chart-projection", fig);
     },
   },
@@ -1485,8 +1493,17 @@ createApp({
 
         <!-- Predykcja rentowności nowej umowy -->
         <article class="card panel chart-panel">
-          <h3>Predykcja rentowności nowej umowy</h3>
-          <p class="panel-desc">Wylicz wymaganą stawkę klienta utrzymującą rentowność przy założonym wzroście kosztów.</p>
+          <div class="chart-header-row">
+            <div>
+              <h3>Predykcja rentowności nowej umowy</h3>
+              <p class="panel-desc">Wylicz wymaganą stawkę klienta utrzymującą rentowność przy założonym wzroście kosztów.</p>
+            </div>
+            <div class="chart-controls">
+              <button type="button" class="cta compact billing-btn" @click="showBillingInfo">
+                {{ projectionBillingLabel || 'Model rozliczenia' }}
+              </button>
+            </div>
+          </div>
           <div class="predictor-grid">
             <div class="predictor-field predictor-service-field">
               <label class="input-label">Usługa</label>
