@@ -125,7 +125,7 @@ GET  /api/charts/stacked-utilization           # wykres struktury czasu per prac
                                                # ?branch= ?drill_user_id= ?sort_by= ?utilization_page=1..N
 GET  /api/charts/stacked-utilization-branches  # lista działów (JSON {branches:[...]})
 GET  /api/charts/inflation-simulation          # ?inflation_rate=&months= (UWAGA: nieużywany przez UI, patrz §9)
-GET  /api/charts/stacked-revenue-cost-top10    # ?top_n=3..100 (domyślnie 10)
+GET  /api/charts/stacked-revenue-cost-top10    # ?top_n=3..100 (domyślnie 10); 1 słupek = zysk (revenue_net - total_cost), sort wg zysku, kolor wg znaku, hover = nazwa+ID
 GET  /api/charts/margin-variance               # ?top_n=3..100 (domyślnie 12); oś X = ID klienta, hover = nazwa (customer.name + ID)
 GET  /api/charts/dashboard-operational         # { left, right } — dwa figury osobno
 GET  /api/charts/dashboard-manager             # split w JS (splitManagerDashboard)

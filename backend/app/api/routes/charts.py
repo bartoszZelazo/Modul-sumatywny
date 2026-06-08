@@ -610,32 +610,30 @@ def stacked_revenue_cost_top10(
     if merged.empty:
         raise HTTPException(status_code=404, detail="Brak danych do wykresu przychodów i kosztów.")
 
-    top10 = merged.sort_values("revenue_net", ascending=False).head(top_n)
+    merged = merged.copy()
+    merged["profit"] = merged["revenue_net"] - merged["total_cost"]
+    top10 = merged.sort_values("profit", ascending=False).head(top_n)
+
     x_labels = top10["customer_id"].astype(int).astype(str)
+    full_names = [f"{n} (ID {int(c)})" for n, c in zip(top10["customer_name"], top10["customer_id"])]
+    bar_colors = [BRAND_COLORS["blue_dark"] if v >= 0 else BRAND_COLORS["accent"] for v in top10["profit"]]
     fig = go.Figure()
     fig.add_trace(
         go.Bar(
             x=x_labels,
-            y=top10["total_cost"],
-            name="Koszt całkowity",
-            marker_color=BRAND_COLORS["blue"],
-            hovertemplate="<b>%{x}</b><br>Koszt: %{y:,.2f} PLN<extra></extra>",
-        )
-    )
-    fig.add_trace(
-        go.Bar(
-            x=x_labels,
-            y=top10["revenue_net"],
-            name="Przychód netto",
-            marker_color=BRAND_COLORS["accent"],
-            hovertemplate="<b>%{x}</b><br>Przychód: %{y:,.2f} PLN<extra></extra>",
+            y=top10["profit"],
+            name="Różnica (przychód − koszt)",
+            marker_color=bar_colors,
+            customdata=full_names,
+            hovertemplate="<b>%{customdata}</b><br>Różnica: %{y:,.2f} PLN<extra></extra>",
         )
     )
     fig.update_layout(
         template="plotly_white",
-        barmode="stack",
+        barmode="relative",
+        showlegend=False,
         xaxis_title="ID klienta",
-        yaxis_title="Kwota (PLN)",
+        yaxis_title="Różnica przychód − koszt (PLN)",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),

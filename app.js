@@ -1303,8 +1303,8 @@ createApp({
           <article class="card panel chart-panel">
             <div class="chart-header-row">
               <div>
-                <h3>Przychody vs koszty - top 10 klientów</h3>
-                <p class="panel-desc">Wizualne porównanie struktury przychodów i kosztów na klienta.</p>
+                <h3>Zysk (przychód − koszt) - top 10 klientów</h3>
+                <p class="panel-desc">Różnica przychodu netto i kosztu całkowitego na klienta. Niebieski = zysk, pomarańczowy = strata.</p>
               </div>
               <div
                 :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
