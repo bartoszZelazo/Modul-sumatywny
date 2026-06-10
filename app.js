@@ -120,18 +120,23 @@ createApp({
       ],
 
       chartsLoaded: { operational: false, manager: false, executive: false },
+      scatterZoomed: false,
     };
   },
 
   computed: {
     customerOptions() {
-      return this.clients.slice(0, 200).map((c) => ({ value: String(c.key), label: c.label }));
+      return this.clients
+        .slice(0, 200)
+        .map((c) => ({ value: String(c.key), label: c.label }));
     },
 
     filteredClientOptions() {
       if (!this.clientSearch) return this.customerOptions;
       const q = this.clientSearch.toLowerCase();
-      return this.customerOptions.filter((o) => o.label.toLowerCase().includes(q));
+      return this.customerOptions.filter((o) =>
+        o.label.toLowerCase().includes(q),
+      );
     },
 
     // Etykieta przycisku dropdownu (stan PENDING - co zaznaczono, ale nie zastosowano)
@@ -162,15 +167,24 @@ createApp({
       const ids = this.appliedFilters.customerIds;
       if (ids.length === 1) {
         const c = this.clients.find((c) => String(c.key) === ids[0]);
-        chips.push({ key: "customerIds", text: c?.label || `Klient ${ids[0]}` });
+        chips.push({
+          key: "customerIds",
+          text: c?.label || `Klient ${ids[0]}`,
+        });
       } else if (ids.length > 1) {
         chips.push({ key: "customerIds", text: `${ids.length} klientów` });
       }
       if (this.appliedFilters.periodStart) {
-        chips.push({ key: "periodStart", text: `Od: ${this.appliedFilters.periodStart}` });
+        chips.push({
+          key: "periodStart",
+          text: `Od: ${this.appliedFilters.periodStart}`,
+        });
       }
       if (this.appliedFilters.periodEnd) {
-        chips.push({ key: "periodEnd", text: `Do: ${this.appliedFilters.periodEnd}` });
+        chips.push({
+          key: "periodEnd",
+          text: `Do: ${this.appliedFilters.periodEnd}`,
+        });
       }
       return chips;
     },
@@ -185,15 +199,25 @@ createApp({
     operationalKpis() {
       const scope = this.filteredClients;
       const scopedAlerts = this.appliedFilters.customerIds.length
-        ? this.alerts.filter((a) => this.appliedFilters.customerIds.includes(String(a.ref)))
+        ? this.alerts.filter((a) =>
+            this.appliedFilters.customerIds.includes(String(a.ref)),
+          )
         : this.alerts;
       const cost = scope.reduce((s, c) => s + this.toNumber(c.total_cost), 0);
       const rev = scope.reduce((s, c) => s + this.toNumber(c.revenue_net), 0);
       const margin = rev - cost;
       const marginPct = rev > 0 ? (margin / rev) * 100 : 0;
       return [
-        { label: "Koszt całkowity", value: this.formatCurrency(cost), color: "blue" },
-        { label: "Przychód netto", value: this.formatCurrency(rev), color: "orange" },
+        {
+          label: "Koszt całkowity",
+          value: this.formatCurrency(cost),
+          color: "blue",
+        },
+        {
+          label: "Przychód netto",
+          value: this.formatCurrency(rev),
+          color: "orange",
+        },
         {
           label: "Marża brutto",
           value: this.formatCurrency(margin),
@@ -210,13 +234,17 @@ createApp({
 
     topClientsRows() {
       return [...this.filteredClients]
-        .sort((a, b) => this.toNumber(b.revenue_net) - this.toNumber(a.revenue_net))
+        .sort(
+          (a, b) => this.toNumber(b.revenue_net) - this.toNumber(a.revenue_net),
+        )
         .slice(0, 8);
     },
 
     topServiceBars() {
       const rows = [...this.services]
-        .sort((a, b) => this.toNumber(b.total_cost) - this.toNumber(a.total_cost))
+        .sort(
+          (a, b) => this.toNumber(b.total_cost) - this.toNumber(a.total_cost),
+        )
         .slice(0, 6);
       const max = Math.max(...rows.map((r) => this.toNumber(r.total_cost)), 1);
       return rows.map((r) => ({
@@ -228,18 +256,40 @@ createApp({
 
     managerKpis() {
       const scope = this.filteredClients;
-      const totalRev = scope.reduce((s, c) => s + this.toNumber(c.revenue_net), 0);
-      const totalCost = scope.reduce((s, c) => s + this.toNumber(c.total_cost), 0);
-      const avgMarginPct = totalRev > 0 ? ((totalRev - totalCost) / totalRev) * 100 : 0;
-      const atRisk = scope.filter((c) => this.toNumber(c.margin_pct) < 15).length;
+      const totalRev = scope.reduce(
+        (s, c) => s + this.toNumber(c.revenue_net),
+        0,
+      );
+      const totalCost = scope.reduce(
+        (s, c) => s + this.toNumber(c.total_cost),
+        0,
+      );
+      const avgMarginPct =
+        totalRev > 0 ? ((totalRev - totalCost) / totalRev) * 100 : 0;
+      const atRisk = scope.filter(
+        (c) => this.toNumber(c.margin_pct) < 15,
+      ).length;
       return [
         {
           label: "Śr. marża portfela",
           value: this.formatPercent(avgMarginPct, 1),
-          color: avgMarginPct >= 20 ? "green" : avgMarginPct >= 10 ? "yellow" : "red",
+          color:
+            avgMarginPct >= 20
+              ? "green"
+              : avgMarginPct >= 10
+                ? "yellow"
+                : "red",
         },
-        { label: "Łączny przychód netto", value: this.formatCurrency(totalRev), color: "orange" },
-        { label: "Klientów w portfelu", value: String(scope.length), color: "blue" },
+        {
+          label: "Łączny przychód netto",
+          value: this.formatCurrency(totalRev),
+          color: "orange",
+        },
+        {
+          label: "Klientów w portfelu",
+          value: String(scope.length),
+          color: "blue",
+        },
         {
           label: "Klientów zagrożonych",
           value: String(atRisk),
@@ -259,7 +309,10 @@ createApp({
       const { col, dir } = this.managerSort;
       rows.sort((a, b) => {
         if (col === "label") {
-          const diff = String(a.label || "").localeCompare(String(b.label || ""), "pl");
+          const diff = String(a.label || "").localeCompare(
+            String(b.label || ""),
+            "pl",
+          );
           return dir === "asc" ? diff : -diff;
         }
         const diff = this.toNumber(a[col]) - this.toNumber(b[col]);
@@ -269,26 +322,50 @@ createApp({
     },
 
     managerTablePageCount() {
-      return Math.max(1, Math.ceil(this.managerTableRows.length / this.managerTablePageSize));
+      return Math.max(
+        1,
+        Math.ceil(this.managerTableRows.length / this.managerTablePageSize),
+      );
     },
     managerTablePageRows() {
       const start = (this.managerTablePage - 1) * this.managerTablePageSize;
-      return this.managerTableRows.slice(start, start + this.managerTablePageSize);
+      return this.managerTableRows.slice(
+        start,
+        start + this.managerTablePageSize,
+      );
     },
 
     execKpis() {
       const scope = this.filteredClients;
       const scopedAlerts = this.appliedFilters.customerIds.length
-        ? this.alerts.filter((a) => this.appliedFilters.customerIds.includes(String(a.ref)))
+        ? this.alerts.filter((a) =>
+            this.appliedFilters.customerIds.includes(String(a.ref)),
+          )
         : this.alerts;
-      const totalRev = scope.reduce((s, c) => s + this.toNumber(c.revenue_net), 0);
-      const totalCost = scope.reduce((s, c) => s + this.toNumber(c.total_cost), 0);
+      const totalRev = scope.reduce(
+        (s, c) => s + this.toNumber(c.revenue_net),
+        0,
+      );
+      const totalCost = scope.reduce(
+        (s, c) => s + this.toNumber(c.total_cost),
+        0,
+      );
       const margin = totalRev - totalCost;
       const marginPct = totalRev > 0 ? (margin / totalRev) * 100 : 0;
-      const active = scope.filter((c) => this.toNumber(c.revenue_net) > 0).length;
+      const active = scope.filter(
+        (c) => this.toNumber(c.revenue_net) > 0,
+      ).length;
       return [
-        { label: "Przychód portfela", value: this.formatCurrency(totalRev), color: "orange" },
-        { label: "Koszty operacyjne", value: this.formatCurrency(totalCost), color: "blue" },
+        {
+          label: "Przychód portfela",
+          value: this.formatCurrency(totalRev),
+          color: "orange",
+        },
+        {
+          label: "Koszty operacyjne",
+          value: this.formatCurrency(totalCost),
+          color: "blue",
+        },
         {
           label: "Marża brutto",
           value: this.formatCurrency(margin),
@@ -307,7 +384,9 @@ createApp({
     riskClients() {
       return [...this.clients]
         .filter((c) => this.toNumber(c.margin_pct) < 15)
-        .sort((a, b) => this.toNumber(a.margin_pct) - this.toNumber(b.margin_pct))
+        .sort(
+          (a, b) => this.toNumber(a.margin_pct) - this.toNumber(b.margin_pct),
+        )
         .slice(0, 10);
     },
 
@@ -322,23 +401,46 @@ createApp({
       for (const s of this.catalog) {
         let dept = deptMap.get(s.dzial);
         if (!dept) {
-          dept = { key: `d:${s.dzial}`, label: this.cleanLabel(s.dzial), level: 0, children: [], _m: new Map() };
+          dept = {
+            key: `d:${s.dzial}`,
+            label: this.cleanLabel(s.dzial),
+            level: 0,
+            children: [],
+            _m: new Map(),
+          };
           deptMap.set(s.dzial, dept);
           tree.push(dept);
         }
         let rodzaj = dept._m.get(s.rodzaj_uslugi);
         if (!rodzaj) {
-          rodzaj = { key: `${dept.key}|r:${s.rodzaj_uslugi}`, label: this.cleanLabel(s.rodzaj_uslugi), level: 1, children: [], _m: new Map() };
+          rodzaj = {
+            key: `${dept.key}|r:${s.rodzaj_uslugi}`,
+            label: this.cleanLabel(s.rodzaj_uslugi),
+            level: 1,
+            children: [],
+            _m: new Map(),
+          };
           dept._m.set(s.rodzaj_uslugi, rodzaj);
           dept.children.push(rodzaj);
         }
         let pod = rodzaj._m.get(s.podrodzaj_uslugi);
         if (!pod) {
-          pod = { key: `${rodzaj.key}|p:${s.podrodzaj_uslugi}`, label: this.cleanLabel(s.podrodzaj_uslugi), level: 2, children: [] };
+          pod = {
+            key: `${rodzaj.key}|p:${s.podrodzaj_uslugi}`,
+            label: this.cleanLabel(s.podrodzaj_uslugi),
+            level: 2,
+            children: [],
+          };
           rodzaj._m.set(s.podrodzaj_uslugi, pod);
           rodzaj.children.push(pod);
         }
-        pod.children.push({ key: s.id, label: this.cleanLabel(s.usluga), level: 3, serviceId: s.id, leaf: true });
+        pod.children.push({
+          key: s.id,
+          label: this.cleanLabel(s.usluga),
+          level: 3,
+          serviceId: s.id,
+          leaf: true,
+        });
       }
       return tree;
     },
@@ -349,7 +451,8 @@ createApp({
       const walk = (nodes) => {
         for (const n of nodes) {
           rows.push(n);
-          if (!n.leaf && this.treeExpanded[n.key] && n.children.length) walk(n.children);
+          if (!n.leaf && this.treeExpanded[n.key] && n.children.length)
+            walk(n.children);
         }
       };
       walk(this.serviceTree);
@@ -378,16 +481,24 @@ createApp({
     },
 
     projectionUnitsLabel() {
-      return this.selectedService?.billing_model === "subscription" ? "Abonamenty / m-c" : "Jednostki / m-c";
+      return this.selectedService?.billing_model === "subscription"
+        ? "Abonamenty / m-c"
+        : "Jednostki / m-c";
     },
 
     utilizationDrillLabel() {
       if (!this.utilizationDrill.userId) return "";
-      return this.utilizationDrill.userName || `Pracownik ${this.utilizationDrill.userId}`;
+      return (
+        this.utilizationDrill.userName ||
+        `Pracownik ${this.utilizationDrill.userId}`
+      );
     },
 
     utilizationTotalPages() {
-      return Math.max(1, Math.ceil(this.utilizationTotalWorkers / this.utilizationPageSize));
+      return Math.max(
+        1,
+        Math.ceil(this.utilizationTotalWorkers / this.utilizationPageSize),
+      );
     },
 
     utilizationPageStart() {
@@ -397,12 +508,17 @@ createApp({
 
     utilizationPageEnd() {
       if (this.utilizationDrill.userId) return 0;
-      return Math.min(this.utilizationPage * this.utilizationPageSize, this.utilizationTotalWorkers || this.utilizationPage * this.utilizationPageSize);
+      return Math.min(
+        this.utilizationPage * this.utilizationPageSize,
+        this.utilizationTotalWorkers ||
+          this.utilizationPage * this.utilizationPageSize,
+      );
     },
 
     utilizationPageLabel() {
       if (this.utilizationDrill.userId) return "";
-      if (!this.utilizationTotalWorkers) return `${this.utilizationPageStart}-${this.utilizationPageEnd}`;
+      if (!this.utilizationTotalWorkers)
+        return `${this.utilizationPageStart}-${this.utilizationPageEnd}`;
       return `${this.utilizationPageStart}-${this.utilizationPageEnd} z ${this.utilizationTotalWorkers}`;
     },
 
@@ -411,7 +527,10 @@ createApp({
     },
 
     canGoUtilizationNext() {
-      return !this.utilizationDrill.userId && this.utilizationPage < this.utilizationTotalPages;
+      return (
+        !this.utilizationDrill.userId &&
+        this.utilizationPage < this.utilizationTotalPages
+      );
     },
 
     heatmapClientTotalPages() {
@@ -425,7 +544,10 @@ createApp({
 
     heatmapClientPageEnd() {
       if (!this.heatmapPageMeta.totalItems) return 0;
-      return Math.min(this.heatmapClientPage * this.heatmapPageMeta.pageSize, this.heatmapPageMeta.totalItems);
+      return Math.min(
+        this.heatmapClientPage * this.heatmapPageMeta.pageSize,
+        this.heatmapPageMeta.totalItems,
+      );
     },
 
     heatmapClientPageLabel() {
@@ -437,7 +559,6 @@ createApp({
       const totalPages = this.heatmapClientTotalPages;
       return Array.from({ length: totalPages }, (_, index) => index + 1);
     },
-
 
     canGoHeatmapClientPrev() {
       return this.heatmapClientPage > 1;
@@ -498,9 +619,13 @@ createApp({
     },
     kpiClass(color) {
       return (
-        { green: "kpi-green", red: "kpi-red", orange: "kpi-orange", blue: "kpi-blue", yellow: "kpi-yellow" }[
-          color
-        ] || ""
+        {
+          green: "kpi-green",
+          red: "kpi-red",
+          orange: "kpi-orange",
+          blue: "kpi-blue",
+          yellow: "kpi-yellow",
+        }[color] || ""
       );
     },
 
@@ -527,16 +652,24 @@ createApp({
     },
     showBillingInfo() {
       if (this.projectionBillingLabel) {
-        this.showToast('Model rozliczenia: ' + this.projectionBillingLabel, 'info', 2600);
+        this.showToast(
+          "Model rozliczenia: " + this.projectionBillingLabel,
+          "info",
+          2600,
+        );
       } else {
-        this.showToast('Brak wybranego modelu rozliczenia', 'warn', 2600);
+        this.showToast("Brak wybranego modelu rozliczenia", "warn", 2600);
       }
     },
     async renderPlot(id, figure) {
       await this.$nextTick();
       const el = document.getElementById(id);
       if (!el || !window.Plotly) return;
-      Plotly.react(el, figure.data || [], figure.layout || {}, { responsive: true, displaylogo: false, locale: "pl" });
+      Plotly.react(el, figure.data || [], figure.layout || {}, {
+        responsive: true,
+        displaylogo: false,
+        locale: "pl",
+      });
     },
     splitManagerDashboard(figure) {
       const parsed = typeof figure === "string" ? JSON.parse(figure) : figure;
@@ -586,7 +719,9 @@ createApp({
         yaxis: normalizeAxis(baseY2 || baseY1, "x"),
       };
       const getPaddedRange = (values, basePad = 1, ratio = 0.15) => {
-        const nums = (values || []).map((v) => Number(v)).filter((v) => Number.isFinite(v));
+        const nums = (values || [])
+          .map((v) => Number(v))
+          .filter((v) => Number.isFinite(v));
         if (!nums.length) return null;
         let min = Math.min(...nums);
         let max = Math.max(...nums);
@@ -600,10 +735,20 @@ createApp({
         const xRange = getPaddedRange(teamTrace.x, 1, 0.2);
         const yRange = getPaddedRange(teamTrace.y, 1, 0.2);
         if (xRange && teamLayout.xaxis) {
-          teamLayout.xaxis = { ...teamLayout.xaxis, range: xRange, autorange: false, type: "linear" };
+          teamLayout.xaxis = {
+            ...teamLayout.xaxis,
+            range: xRange,
+            autorange: false,
+            type: "linear",
+          };
         }
         if (yRange && teamLayout.yaxis) {
-          teamLayout.yaxis = { ...teamLayout.yaxis, range: yRange, autorange: false, type: "linear" };
+          teamLayout.yaxis = {
+            ...teamLayout.yaxis,
+            range: yRange,
+            autorange: false,
+            type: "linear",
+          };
         }
       }
 
@@ -635,8 +780,12 @@ createApp({
         return cleaned;
       };
 
-      const heatmapTrace = parsed?.data?.find((trace) => trace?.type === "heatmap") || parsed?.data?.[0];
-      const scatterTrace = parsed?.data?.find((trace) => trace?.type === "scatter") || parsed?.data?.[1];
+      const heatmapTrace =
+        parsed?.data?.find((trace) => trace?.type === "heatmap") ||
+        parsed?.data?.[0];
+      const scatterTrace =
+        parsed?.data?.find((trace) => trace?.type === "scatter") ||
+        parsed?.data?.[1];
 
       const heatmapCopy = heatmapTrace ? { ...heatmapTrace } : null;
       if (heatmapCopy) {
@@ -680,15 +829,23 @@ createApp({
       };
 
       return {
-        heatmap: { data: heatmapCopy ? [heatmapCopy] : [], layout: heatmapLayout },
-        scatter: { data: scatterCopy ? [scatterCopy] : [], layout: scatterLayout },
+        heatmap: {
+          data: heatmapCopy ? [heatmapCopy] : [],
+          layout: heatmapLayout,
+        },
+        scatter: {
+          data: scatterCopy ? [scatterCopy] : [],
+          layout: scatterLayout,
+        },
         pageMeta,
       };
     },
     buildChartUrl(path, extra = {}) {
       const p = new URLSearchParams();
-      if (this.appliedFilters.periodStart) p.set("start_date", this.appliedFilters.periodStart);
-      if (this.appliedFilters.periodEnd) p.set("end_date", this.appliedFilters.periodEnd);
+      if (this.appliedFilters.periodStart)
+        p.set("start_date", this.appliedFilters.periodStart);
+      if (this.appliedFilters.periodEnd)
+        p.set("end_date", this.appliedFilters.periodEnd);
       const ids = this.appliedFilters.customerIds;
       if (ids.length === 1) p.set("customer_id", ids[0]);
       else if (ids.length > 1) p.set("customer_ids", ids.join(","));
@@ -706,7 +863,7 @@ createApp({
       this.clientDropdownOpen = !this.clientDropdownOpen;
       this.$nextTick(() => {
         if (this.clientDropdownOpen) {
-          const el = document.querySelector('.multiselect-search-input');
+          const el = document.querySelector(".multiselect-search-input");
           if (el) el.focus();
         } else {
           this.clientSearch = "";
@@ -754,8 +911,10 @@ createApp({
       this.error = "";
       try {
         const p = new URLSearchParams({ limit: 200 });
-        if (this.appliedFilters.periodStart) p.set("start_date", this.appliedFilters.periodStart);
-        if (this.appliedFilters.periodEnd) p.set("end_date", this.appliedFilters.periodEnd);
+        if (this.appliedFilters.periodStart)
+          p.set("start_date", this.appliedFilters.periodStart);
+        if (this.appliedFilters.periodEnd)
+          p.set("end_date", this.appliedFilters.periodEnd);
         const qs = p.toString();
         const [cl, sv, al] = await Promise.all([
           this.fetchJson(`${this.apiBaseUrl}/profitability/clients?${qs}`),
@@ -784,7 +943,8 @@ createApp({
         if (!this.selectedServiceId && this.catalog.length) {
           this.selectedServiceId = this.catalog[0].id;
         }
-        if (this.selectedServiceId) this.expandPathToService(this.selectedServiceId);
+        if (this.selectedServiceId)
+          this.expandPathToService(this.selectedServiceId);
       } catch (_) {}
     },
 
@@ -830,7 +990,11 @@ createApp({
       };
       this.heatmapClientPage = 1;
       this.utilizationDrill = { userId: null, userName: "" };
-      this.chartsLoaded = { operational: false, manager: false, executive: false };
+      this.chartsLoaded = {
+        operational: false,
+        manager: false,
+        executive: false,
+      };
       await this.loadCoreData();
       await this.loadViewCharts(this.currentView);
     },
@@ -876,16 +1040,27 @@ createApp({
       await this.$nextTick();
       const renders = [];
       settled.forEach((r, i) => {
-        if (r.status === "fulfilled") renders.push(this.renderPlot(jobs[i].id, r.value));
-        else console.warn(`Wykres ${jobs[i].id} nie załadowany:`, r.reason?.message);
+        if (r.status === "fulfilled")
+          renders.push(this.renderPlot(jobs[i].id, r.value));
+        else
+          console.warn(
+            `Wykres ${jobs[i].id} nie załadowany:`,
+            r.reason?.message,
+          );
       });
       await Promise.all(renders);
     },
 
     async _loadOperationalCharts() {
-      const operationalDashboard = await this.fetchChart("/dashboard-operational", { margin_threshold: this.operationalMarginThreshold });
+      const operationalDashboard = await this.fetchChart(
+        "/dashboard-operational",
+        { margin_threshold: this.operationalMarginThreshold },
+      );
       await this._renderBatch([
-        { id: "op-chart-waterfall", req: this.fetchChart("/waterfall-profitability") },
+        {
+          id: "op-chart-waterfall",
+          req: this.fetchChart("/waterfall-profitability"),
+        },
         { id: "op-chart-bullet", req: this.fetchChart("/bullet-progress") },
       ]);
       await this.renderPlot("op-chart-sla", operationalDashboard.left);
@@ -893,9 +1068,15 @@ createApp({
     },
 
     async reloadOperationalKpis() {
-      const threshold = Math.min(100, Math.max(0, this.toNumber(this.operationalMarginThreshold)));
+      const threshold = Math.min(
+        100,
+        Math.max(0, this.toNumber(this.operationalMarginThreshold)),
+      );
       this.operationalMarginThreshold = threshold;
-      const operationalDashboard = await this.fetchChart("/dashboard-operational", { margin_threshold: threshold });
+      const operationalDashboard = await this.fetchChart(
+        "/dashboard-operational",
+        { margin_threshold: threshold },
+      );
       await this.renderPlot("op-chart-sla", operationalDashboard.left);
       await this.renderPlot("op-chart-mix", operationalDashboard.right);
     },
@@ -903,8 +1084,20 @@ createApp({
     async _loadManagerCharts() {
       const managerDashboardPromise = this.fetchChart("/dashboard-manager");
       await this._renderBatch([
-        { id: "mgr-chart-stacked", req: this.fetchChart("/stacked-revenue-cost-top10", { top_n: this.top10N, sort_by: this.zyskSort }) },
-        { id: "mgr-chart-variance", req: this.fetchChart("/margin-variance", { top_n: this.varianceTopN, sort_by: this.varianceSort }) },
+        {
+          id: "mgr-chart-stacked",
+          req: this.fetchChart("/stacked-revenue-cost-top10", {
+            top_n: this.top10N,
+            sort_by: this.zyskSort,
+          }),
+        },
+        {
+          id: "mgr-chart-variance",
+          req: this.fetchChart("/margin-variance", {
+            top_n: this.varianceTopN,
+            sort_by: this.varianceSort,
+          }),
+        },
       ]);
       const managerDashboard = await managerDashboardPromise;
       const split = this.splitManagerDashboard(managerDashboard);
@@ -914,7 +1107,8 @@ createApp({
     },
 
     async toggleHeatmapMode() {
-      const nextMode = this.heatmapMode === "clients" ? "departments" : "clients";
+      const nextMode =
+        this.heatmapMode === "clients" ? "departments" : "clients";
       await this.setHeatmapMode(nextMode);
     },
 
@@ -928,16 +1122,24 @@ createApp({
 
     async loadExecutiveHeatmap() {
       const params = { heatmap_mode: this.heatmapMode };
-      this.heatmapClientPage = Math.min(this.heatmapClientPage, this.heatmapClientTotalPages);
+      this.heatmapClientPage = Math.min(
+        this.heatmapClientPage,
+        this.heatmapClientTotalPages,
+      );
       params.heatmap_page = this.heatmapClientPage;
-      const execDashboard = await this.fetchChart("/dashboard-executive", params);
+      const execDashboard = await this.fetchChart(
+        "/dashboard-executive",
+        params,
+      );
       const split = this.splitExecutiveDashboard(execDashboard);
       if (split.pageMeta) {
         this.heatmapPageMeta = {
           currentPage: split.pageMeta.currentPage || this.heatmapClientPage,
           totalPages: split.pageMeta.totalPages || 1,
           totalItems: split.pageMeta.totalItems || 0,
-          pageSize: split.pageMeta.pageSize || (this.heatmapMode === "clients" ? 25 : 10),
+          pageSize:
+            split.pageMeta.pageSize ||
+            (this.heatmapMode === "clients" ? 25 : 10),
         };
         this.heatmapClientPage = this.heatmapPageMeta.currentPage;
         this.heatmapPagesByMode[this.heatmapMode] = this.heatmapClientPage;
@@ -970,7 +1172,9 @@ createApp({
     async _loadExecutiveCharts() {
       const execDashboard = await this.fetchChart("/dashboard-executive", {
         heatmap_mode: this.heatmapMode,
-        ...(this.heatmapMode === "clients" ? { heatmap_page: this.heatmapClientPage } : {}),
+        ...(this.heatmapMode === "clients"
+          ? { heatmap_page: this.heatmapClientPage }
+          : {}),
       });
       const split = this.splitExecutiveDashboard(execDashboard);
       if (split.pageMeta) {
@@ -978,7 +1182,9 @@ createApp({
           currentPage: split.pageMeta.currentPage || this.heatmapClientPage,
           totalPages: split.pageMeta.totalPages || 1,
           totalItems: split.pageMeta.totalItems || 0,
-          pageSize: split.pageMeta.pageSize || (this.heatmapMode === "clients" ? 25 : 10),
+          pageSize:
+            split.pageMeta.pageSize ||
+            (this.heatmapMode === "clients" ? 25 : 10),
         };
         this.heatmapClientPage = this.heatmapPageMeta.currentPage;
       }
@@ -986,12 +1192,31 @@ createApp({
       await this.loadExecutiveUtilizationChart();
       await this.renderPlot("exec-chart-heatmap", split.heatmap);
       await this.renderPlot("exec-chart-scatter", split.scatter);
+      const scatterEl = document.getElementById("exec-chart-scatter");
+      if (scatterEl && !scatterEl.__scatterRelayoutBound && scatterEl.on) {
+        scatterEl.on("plotly_relayout", (eventData) => {
+          if (eventData["xaxis.autorange"] || eventData["yaxis.autorange"]) {
+            this.scatterZoomed = false;
+          } else if (
+            eventData["xaxis.range[0]"] !== undefined ||
+            eventData["xaxis.range"] !== undefined
+          ) {
+            this.scatterZoomed = true;
+          }
+        });
+        scatterEl.__scatterRelayoutBound = true;
+      }
     },
 
     async loadExecutiveUtilizationBranches() {
-      const figure = await this.fetchJson(this.buildChartUrl("/stacked-utilization-branches"));
+      const figure = await this.fetchJson(
+        this.buildChartUrl("/stacked-utilization-branches"),
+      );
       this.utilizationBranches = figure.branches || [];
-      if (this.utilizationBranch && !this.utilizationBranches.includes(this.utilizationBranch)) {
+      if (
+        this.utilizationBranch &&
+        !this.utilizationBranches.includes(this.utilizationBranch)
+      ) {
         this.utilizationBranch = "";
         this.utilizationDrill = { userId: null, userName: "" };
       }
@@ -999,16 +1224,21 @@ createApp({
 
     async loadExecutiveUtilizationChart() {
       const params = {};
-      if (this.utilizationDrill.userId) params.drill_user_id = this.utilizationDrill.userId;
+      if (this.utilizationDrill.userId)
+        params.drill_user_id = this.utilizationDrill.userId;
       if (this.utilizationBranch) params.branch = this.utilizationBranch;
       if (this.utilizationSort) params.sort_by = this.utilizationSort;
-      if (!this.utilizationDrill.userId) params.utilization_page = this.utilizationPage;
+      if (!this.utilizationDrill.userId)
+        params.utilization_page = this.utilizationPage;
       const figure = await this.fetchChart("/stacked-utilization", params);
       const meta = figure?.layout?.meta || {};
       if (!this.utilizationDrill.userId) {
         this.utilizationPageSize = this.toNumber(meta.page_size) || 15;
         this.utilizationTotalWorkers = this.toNumber(meta.total_workers) || 0;
-        this.utilizationPage = Math.min(Math.max(1, this.utilizationPage), this.toNumber(meta.total_pages) || 1);
+        this.utilizationPage = Math.min(
+          Math.max(1, this.utilizationPage),
+          this.toNumber(meta.total_pages) || 1,
+        );
       }
       await this.renderPlot("exec-chart-utilization", figure);
       const el = document.getElementById("exec-chart-utilization");
@@ -1055,6 +1285,17 @@ createApp({
       await this.loadExecutiveUtilizationChart();
     },
 
+    resetScatterZoom() {
+      const el = document.getElementById("exec-chart-scatter");
+      if (el && window.Plotly) {
+        Plotly.relayout(el, {
+          "xaxis.autorange": true,
+          "yaxis.autorange": true,
+        });
+      }
+      this.scatterZoomed = false;
+    },
+
     async resetExecutiveUtilizationDrill() {
       if (!this.utilizationDrill.userId) return;
       this.utilizationDrill = { userId: null, userName: "" };
@@ -1074,11 +1315,17 @@ createApp({
     },
 
     async reloadTop10() {
-      const fig = await this.fetchChart("/stacked-revenue-cost-top10", { top_n: this.top10N, sort_by: this.zyskSort });
+      const fig = await this.fetchChart("/stacked-revenue-cost-top10", {
+        top_n: this.top10N,
+        sort_by: this.zyskSort,
+      });
       await this.renderPlot("mgr-chart-stacked", fig);
     },
     async reloadVariance() {
-      const fig = await this.fetchChart("/margin-variance", { top_n: this.varianceTopN, sort_by: this.varianceSort });
+      const fig = await this.fetchChart("/margin-variance", {
+        top_n: this.varianceTopN,
+        sort_by: this.varianceSort,
+      });
       await this.renderPlot("mgr-chart-variance", fig);
     },
 
@@ -1091,16 +1338,28 @@ createApp({
           monthly_hours: this.toNumber(this.projectionForm.monthly_hours),
           monthly_units: this.toNumber(this.projectionForm.monthly_units),
           people: this.toNumber(this.projectionForm.people),
-          years: Math.max(1, Math.min(10, Math.round(this.toNumber(this.projectionForm.years)))),
-          annual_cost_growth_pct: this.toNumber(this.projectionForm.annual_cost_growth_pct),
-          annual_price_growth_pct: this.toNumber(this.projectionForm.annual_price_growth_pct),
-          target_margin_pct: this.toNumber(this.projectionForm.target_margin_pct),
+          years: Math.max(
+            1,
+            Math.min(10, Math.round(this.toNumber(this.projectionForm.years))),
+          ),
+          annual_cost_growth_pct: this.toNumber(
+            this.projectionForm.annual_cost_growth_pct,
+          ),
+          annual_price_growth_pct: this.toNumber(
+            this.projectionForm.annual_price_growth_pct,
+          ),
+          target_margin_pct: this.toNumber(
+            this.projectionForm.target_margin_pct,
+          ),
         };
-        this.projectionResult = await this.fetchJson(`${this.apiBaseUrl}/calculator/projection`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
+        this.projectionResult = await this.fetchJson(
+          `${this.apiBaseUrl}/calculator/projection`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          },
+        );
         await this.$nextTick();
         await this._renderProjectionChart();
       } catch (e) {
@@ -1117,18 +1376,27 @@ createApp({
       const fig = {
         data: [
           {
-            type: "scatter", mode: "lines+markers", name: "Koszt roczny",
-            x: labels, y: rows.map((r) => this.toNumber(r.annual_cost)),
+            type: "scatter",
+            mode: "lines+markers",
+            name: "Koszt roczny",
+            x: labels,
+            y: rows.map((r) => this.toNumber(r.annual_cost)),
             line: { color: "#2f7dca", width: 3 },
           },
           {
-            type: "scatter", mode: "lines+markers", name: "Wymagany przychód",
-            x: labels, y: rows.map((r) => this.toNumber(r.required_revenue)),
+            type: "scatter",
+            mode: "lines+markers",
+            name: "Wymagany przychód",
+            x: labels,
+            y: rows.map((r) => this.toNumber(r.required_revenue)),
             line: { color: "#ff6a1a", width: 3 },
           },
           {
-            type: "scatter", mode: "lines+markers", name: "Scenariusz ceny klienta",
-            x: labels, y: rows.map((r) => this.toNumber(r.suggested_revenue)),
+            type: "scatter",
+            mode: "lines+markers",
+            name: "Scenariusz ceny klienta",
+            x: labels,
+            y: rows.map((r) => this.toNumber(r.suggested_revenue)),
             line: { color: "#6d4ce6", width: 3, dash: "dot" },
           },
         ],
@@ -1136,10 +1404,20 @@ createApp({
           template: "plotly_white",
           paper_bgcolor: "rgba(0,0,0,0)",
           plot_bgcolor: "#f7f6fb",
-          legend: { orientation: "h", yanchor: "bottom", y: 1.12, xanchor: "left", x: 0 },
+          legend: {
+            orientation: "h",
+            yanchor: "bottom",
+            y: 1.12,
+            xanchor: "left",
+            x: 0,
+          },
           margin: { l: 90, r: 40, t: 20, b: 50 },
           xaxis: { automargin: true, ticklabelstandoff: 8 },
-          yaxis: { title: { text: "PLN / rok", standoff: 20 }, automargin: true, ticklabelstandoff: 8 },
+          yaxis: {
+            title: { text: "PLN / rok", standoff: 20 },
+            automargin: true,
+            ticklabelstandoff: 8,
+          },
         },
       };
       // billing label moved to header button; no chart annotation here
@@ -1754,8 +2032,19 @@ createApp({
             <div id="exec-chart-heatmap" class="plotly-container exec-plot"></div>
           </article>
           <article class="card panel chart-panel exec-chart-panel">
-            <h3>Analiza rentowności usług: Przychód vs Koszty</h3>
-            <p class="panel-desc">Oś X = koszty, oś Y = przychód, wielkość bąbla = dochód (przychód − koszty), kolor = zysk.</p>
+            <div class="chart-header-row">
+              <div>
+                <h3>Analiza rentowności usług: Przychód vs Koszty</h3>
+                <p class="panel-desc">Oś X = koszty, oś Y = przychód, wielkość bąbla = zysk (przychód - koszty), kolor = zysk.</p>
+              </div>
+              <button
+                v-if="scatterZoomed"
+                type="button"
+                class="cta compact"
+                @click="resetScatterZoom"
+                aria-label="Resetuj widok wykresu"
+              >↺ Resetuj</button>
+            </div>
             <div id="exec-chart-scatter" class="plotly-container exec-plot"></div>
           </article>
         </div>

@@ -3,9 +3,9 @@ from datetime import date
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
+from plotly.subplots import make_subplots
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -25,7 +25,9 @@ BRAND_COLORS = {
 }
 
 
-def _resolve_customer_ids(customer_id: int | None = None, customer_ids: str | None = None) -> list[int] | None:
+def _resolve_customer_ids(
+    customer_id: int | None = None, customer_ids: str | None = None
+) -> list[int] | None:
     if customer_id is not None:
         return [customer_id]
     if not customer_ids:
@@ -33,7 +35,10 @@ def _resolve_customer_ids(customer_id: int | None = None, customer_ids: str | No
     try:
         ids = [int(x.strip()) for x in customer_ids.split(",") if x.strip()]
     except ValueError:
-        raise HTTPException(status_code=422, detail="Nieprawidłowy format customer_ids — oczekiwano listy liczb po przecinku.")
+        raise HTTPException(
+            status_code=422,
+            detail="Nieprawidłowy format customer_ids — oczekiwano listy liczb po przecinku.",
+        )
     return ids or None
 
 
@@ -75,7 +80,9 @@ def _labor_dataframe(
           AND (:end_date IS NULL OR e.day <= :end_date)
         """
     )
-    labor_df = pd.read_sql(labor_sql, db.bind, params={"start_date": start_date, "end_date": end_date})
+    labor_df = pd.read_sql(
+        labor_sql, db.bind, params={"start_date": start_date, "end_date": end_date}
+    )
     if labor_df.empty:
         return labor_df
     if customer_ids:
@@ -90,7 +97,11 @@ def _labor_dataframe(
     labor_df["hours"] = labor_df["hours"].astype(float)
     labor_df["monthly_rate"] = labor_df["monthly_rate"].astype(float)
     labor_df["labor_cost"] = labor_df["hours"] * (labor_df["monthly_rate"] / 160.0)
-    labor_df["klient"] = labor_df["customer_id"].astype(str).map(lambda customer_id: f"Klient {customer_id}")
+    labor_df["klient"] = (
+        labor_df["customer_id"]
+        .astype(str)
+        .map(lambda customer_id: f"Klient {customer_id}")
+    )
     return labor_df
 
 
@@ -117,7 +128,9 @@ def _revenue_dataframe(
           AND (:end_date IS NULL OR cr.period_date <= :end_date)
         """
     )
-    revenue_df = pd.read_sql(revenue_sql, db.bind, params={"start_date": start_date, "end_date": end_date})
+    revenue_df = pd.read_sql(
+        revenue_sql, db.bind, params={"start_date": start_date, "end_date": end_date}
+    )
     if revenue_df.empty:
         return revenue_df
     if customer_ids:
@@ -125,7 +138,9 @@ def _revenue_dataframe(
     if revenue_df.empty:
         return revenue_df
     revenue_df["revenue_net"] = revenue_df["revenue_net"].astype(float)
-    revenue_df["customer_name"] = revenue_df["customer_name"].fillna(revenue_df["customer_id"].astype(str).map(lambda cid: f"Klient {cid}"))
+    revenue_df["customer_name"] = revenue_df["customer_name"].fillna(
+        revenue_df["customer_id"].astype(str).map(lambda cid: f"Klient {cid}")
+    )
     return revenue_df
 
 
@@ -140,16 +155,25 @@ def waterfall_profitability(
     scope_customer_ids = _resolve_customer_ids(customer_id, customer_ids)
     labor_df = _labor_dataframe(db, start_date, end_date, scope_customer_ids)
     if labor_df.empty:
-        raise HTTPException(status_code=404, detail="Brak danych ewidencji czasu do wygenerowania wykresu.")
+        raise HTTPException(
+            status_code=404,
+            detail="Brak danych ewidencji czasu do wygenerowania wykresu.",
+        )
 
     revenue_df = _revenue_dataframe(db, start_date, end_date, scope_customer_ids)
     if revenue_df.empty:
-        raise HTTPException(status_code=404, detail="Brak danych przychodowych crm_contracts do wygenerowania wykresu.")
+        raise HTTPException(
+            status_code=404,
+            detail="Brak danych przychodowych crm_contracts do wygenerowania wykresu.",
+        )
 
     customer_labor = labor_df
     customer_revenue = float(revenue_df["revenue_net"].sum())
     if customer_revenue == 0:
-        raise HTTPException(status_code=404, detail="Brak danych przychodowych do wygenerowania wykresu.")
+        raise HTTPException(
+            status_code=404,
+            detail="Brak danych przychodowych do wygenerowania wykresu.",
+        )
     if scope_customer_ids is None:
         waterfall_name = "Wszyscy użytkownicy"
     elif len(scope_customer_ids) == 1:
@@ -158,17 +182,23 @@ def waterfall_profitability(
         waterfall_name = f"{len(scope_customer_ids)} klientów"
 
     cost_by_department = (
-        customer_labor.groupby("dzial", as_index=False)["labor_cost"].sum().sort_values("labor_cost", ascending=False)
+        customer_labor.groupby("dzial", as_index=False)["labor_cost"]
+        .sum()
+        .sort_values("labor_cost", ascending=False)
     )
     max_departments = 8
     if len(cost_by_department) > max_departments:
         top_departments = cost_by_department.head(max_departments).copy()
-        remaining_cost = float(cost_by_department.iloc[max_departments:]["labor_cost"].sum())
+        remaining_cost = float(
+            cost_by_department.iloc[max_departments:]["labor_cost"].sum()
+        )
         if remaining_cost > 0:
             top_departments = pd.concat(
                 [
                     top_departments,
-                    pd.DataFrame([{"dzial": "Pozostałe działy", "labor_cost": remaining_cost}]),
+                    pd.DataFrame(
+                        [{"dzial": "Pozostałe działy", "labor_cost": remaining_cost}]
+                    ),
                 ],
                 ignore_index=True,
             )
@@ -176,16 +206,28 @@ def waterfall_profitability(
 
     max_label_len = 18
     cost_by_department["dzial_short"] = cost_by_department["dzial"].apply(
-        lambda value: value if len(str(value)) <= max_label_len else f"{str(value)[:max_label_len - 1]}…"
+        lambda value: (
+            value
+            if len(str(value)) <= max_label_len
+            else f"{str(value)[: max_label_len - 1]}…"
+        )
     )
 
     total_cost = float(cost_by_department["labor_cost"].sum())
     margin = float(customer_revenue - total_cost)
 
-    x_labels = ["Przychód netto"] + cost_by_department["dzial_short"].tolist() + ["Marża brutto"]
-    y_values = [float(customer_revenue)] + (-cost_by_department["labor_cost"]).tolist() + [0]
+    x_labels = (
+        ["Przychód netto"]
+        + cost_by_department["dzial_short"].tolist()
+        + ["Marża brutto"]
+    )
+    y_values = (
+        [float(customer_revenue)] + (-cost_by_department["labor_cost"]).tolist() + [0]
+    )
     measures = ["absolute"] + ["relative"] * len(cost_by_department) + ["total"]
-    full_labels = ["Przychód netto"] + cost_by_department["dzial"].tolist() + ["Marża brutto"]
+    full_labels = (
+        ["Przychód netto"] + cost_by_department["dzial"].tolist() + ["Marża brutto"]
+    )
 
     income_color = "#15803d"
     cost_color = "#b42318"
@@ -240,53 +282,78 @@ def _stacked_utilization_figure(
     palette = px.colors.qualitative.Plotly
 
     if drill_user_id is None:
-        utilization_df = labor_df.groupby(["prac_id", "pracownik", "customer_id", "klient"], as_index=False)["hours"].sum()
+        utilization_df = labor_df.groupby(
+            ["prac_id", "pracownik", "customer_id", "klient"], as_index=False
+        )["hours"].sum()
         if utilization_df.empty:
-            raise HTTPException(status_code=404, detail="Brak danych ewidencji czasu do wykresu wykorzystania.")
+            raise HTTPException(
+                status_code=404,
+                detail="Brak danych ewidencji czasu do wykresu wykorzystania.",
+            )
 
         # --- budowanie metryk per pracownik ---
-        worker_stats = utilization_df.groupby(["prac_id", "pracownik"], as_index=False).agg(
+        worker_stats = utilization_df.groupby(
+            ["prac_id", "pracownik"], as_index=False
+        ).agg(
             hours=("hours", "sum"),
             client_count=("customer_id", "nunique"),
         )
         top_client_hours = (
-            utilization_df.groupby(["prac_id", "customer_id", "klient"], as_index=False)["hours"].sum()
+            utilization_df.groupby(
+                ["prac_id", "customer_id", "klient"], as_index=False
+            )["hours"]
+            .sum()
             .sort_values("hours", ascending=False)
             .drop_duplicates("prac_id")[["prac_id", "klient", "hours"]]
             .rename(columns={"klient": "top_client_label", "hours": "top_client_hours"})
         )
         worker_stats = worker_stats.merge(top_client_hours, on="prac_id", how="left")
-        worker_stats["top_client_share"] = (worker_stats["top_client_hours"] / worker_stats["hours"]).fillna(0.0)
+        worker_stats["top_client_share"] = (
+            worker_stats["top_client_hours"] / worker_stats["hours"]
+        ).fillna(0.0)
         cost_per_worker = (
-            labor_df.groupby("prac_id", as_index=False)["labor_cost"].sum()
+            labor_df.groupby("prac_id", as_index=False)["labor_cost"]
+            .sum()
             .rename(columns={"labor_cost": "cost"})
         )
         worker_stats = worker_stats.merge(cost_per_worker, on="prac_id", how="left")
-        dzial_per_worker = (
-            labor_df.sort_values("hours", ascending=False)
-            .drop_duplicates("prac_id")[["prac_id", "dzial"]]
-        )
+        dzial_per_worker = labor_df.sort_values(
+            "hours", ascending=False
+        ).drop_duplicates("prac_id")[["prac_id", "dzial"]]
         worker_stats = worker_stats.merge(dzial_per_worker, on="prac_id", how="left")
-        worker_stats = worker_stats.fillna({"cost": 0.0, "dzial": "", "top_client_hours": 0.0, "top_client_label": "Brak danych"})
+        worker_stats = worker_stats.fillna(
+            {
+                "cost": 0.0,
+                "dzial": "",
+                "top_client_hours": 0.0,
+                "top_client_label": "Brak danych",
+            }
+        )
 
         _pl = str.maketrans("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ", "acelnoszzACELNOSZZ")
-        worker_stats["pracownik_sort"] = worker_stats["pracownik"].str.translate(_pl).str.lower()
-        worker_stats["dzial_sort"] = worker_stats["dzial"].str.translate(_pl).str.lower()
+        worker_stats["pracownik_sort"] = (
+            worker_stats["pracownik"].str.translate(_pl).str.lower()
+        )
+        worker_stats["dzial_sort"] = (
+            worker_stats["dzial"].str.translate(_pl).str.lower()
+        )
 
         # --- sortowanie ---
         sort_map = {
-            "hours_desc":         (["hours"],                          [False]),
-            "hours_asc":          (["hours"],                          [True]),
-            "name_asc":           (["pracownik_sort"],                 [True]),
-            "name_desc":          (["pracownik_sort"],                 [False]),
-            "clients_desc":       (["client_count", "hours"],          [False, False]),
-            "clients_asc":        (["client_count", "hours"],          [True,  True]),
-            "cost_desc":          (["cost"],                           [False]),
-            "cost_asc":           (["cost"],                           [True]),
-            "dzial_name":         (["dzial_sort", "pracownik_sort"],   [True,  True]),
+            "hours_desc": (["hours"], [False]),
+            "hours_asc": (["hours"], [True]),
+            "name_asc": (["pracownik_sort"], [True]),
+            "name_desc": (["pracownik_sort"], [False]),
+            "clients_desc": (["client_count", "hours"], [False, False]),
+            "clients_asc": (["client_count", "hours"], [True, True]),
+            "cost_desc": (["cost"], [False]),
+            "cost_asc": (["cost"], [True]),
+            "dzial_name": (["dzial_sort", "pracownik_sort"], [True, True]),
         }
         cols, asc = sort_map.get(sort_by, sort_map["hours_desc"])
-        sorted_workers = worker_stats.sort_values(cols, ascending=asc).reset_index(drop=True)
+        sorted_workers = worker_stats.sort_values(cols, ascending=asc).reset_index(
+            drop=True
+        )
 
         page_size = 10
         total_workers = len(sorted_workers)
@@ -294,15 +361,26 @@ def _stacked_utilization_figure(
         current_page = min(utilization_page, total_pages)
         page_start = (current_page - 1) * page_size
         page_workers = sorted_workers.iloc[page_start : page_start + page_size].copy()
-        page_workers["worker_display"] = page_workers.apply(lambda r: f"{r['pracownik']} ({int(r['prac_id'])})", axis=1)
+        page_workers["worker_display"] = page_workers.apply(
+            lambda r: f"{r['pracownik']} ({int(r['prac_id'])})", axis=1
+        )
 
-        worker_colors = ["#ff6a1a" if index % 2 == 0 else "#ff8a4c" for index in range(len(page_workers))]
+        worker_colors = [
+            "#ff6a1a" if index % 2 == 0 else "#ff8a4c"
+            for index in range(len(page_workers))
+        ]
         page_workers["bar_color"] = worker_colors
-        page_workers["top_client_label"] = page_workers["top_client_label"].fillna("Brak danych")
+        page_workers["top_client_label"] = page_workers["top_client_label"].fillna(
+            "Brak danych"
+        )
         page_workers["top_client_hours"] = page_workers["top_client_hours"].fillna(0.0)
-        page_workers["top_client_share_pct"] = (page_workers["top_client_share"] * 100.0).fillna(0.0)
+        page_workers["top_client_share_pct"] = (
+            page_workers["top_client_share"] * 100.0
+        ).fillna(0.0)
         page_workers["hours_per_client"] = page_workers.apply(
-            lambda row: row["hours"] / row["client_count"] if row["client_count"] else 0.0,
+            lambda row: (
+                row["hours"] / row["client_count"] if row["client_count"] else 0.0
+            ),
             axis=1,
         )
 
@@ -354,10 +432,17 @@ def _stacked_utilization_figure(
     else:
         detail_df = labor_df[labor_df["prac_id"] == drill_user_id].copy()
         if detail_df.empty:
-            raise HTTPException(status_code=404, detail="Nie znaleziono danych dla wybranego pracownika.")
+            raise HTTPException(
+                status_code=404,
+                detail="Nie znaleziono danych dla wybranego pracownika.",
+            )
 
-        detail_df["service_label"] = detail_df["czynnosc_nazwa"].fillna(detail_df["rodzaj_czynnosci_nazwa"])
-        detail_df["service_label"] = detail_df["service_label"].fillna(detail_df["czynnosc_id"].astype(str))
+        detail_df["service_label"] = detail_df["czynnosc_nazwa"].fillna(
+            detail_df["rodzaj_czynnosci_nazwa"]
+        )
+        detail_df["service_label"] = detail_df["service_label"].fillna(
+            detail_df["czynnosc_id"].astype(str)
+        )
 
         top_services = (
             detail_df.groupby(["czynnosc_id", "service_label"], as_index=False)["hours"]
@@ -372,7 +457,9 @@ def _stacked_utilization_figure(
 
         detail_df["service_display"] = detail_df["service_label"].astype(str)
 
-        stacked_df = detail_df.groupby(["czynnosc_id", "service_display", "segment_label"], as_index=False)["hours"].sum()
+        stacked_df = detail_df.groupby(
+            ["czynnosc_id", "service_display", "segment_label"], as_index=False
+        )["hours"].sum()
         y_labels = top_services["service_label"].tolist()
         id_field = "czynnosc_id"
         subtitle = "Szczegół usług dla wybranego pracownika, bez podziału na oddziały."
@@ -385,8 +472,14 @@ def _stacked_utilization_figure(
         for index, segment_label in enumerate(segment_labels):
             segment_df = stacked_df[stacked_df["segment_label"] == segment_label].copy()
             x_lookup = segment_df.set_index(display_field)["hours"].to_dict()
-            id_lookup = segment_df.drop_duplicates(subset=[display_field]).set_index(display_field)[id_field].to_dict()
-            customdata = [[id_lookup.get(label), label, segment_label] for label in y_labels]
+            id_lookup = (
+                segment_df.drop_duplicates(subset=[display_field])
+                .set_index(display_field)[id_field]
+                .to_dict()
+            )
+            customdata = [
+                [id_lookup.get(label), label, segment_label] for label in y_labels
+            ]
             fig.add_trace(
                 go.Bar(
                     orientation="h",
@@ -410,13 +503,19 @@ def _stacked_utilization_figure(
         font=dict(color=BRAND_COLORS["text"]),
         height=height,
         margin=dict(l=50, r=30, t=30, b=80),
-        xaxis=dict(title=dict(text=x_axis_title, standoff=20), automargin=True, ticklabelstandoff=8),
+        xaxis=dict(
+            title=dict(text=x_axis_title, standoff=20),
+            automargin=True,
+            ticklabelstandoff=8,
+        ),
         yaxis=dict(
             title=dict(text=y_axis_title, standoff=20),
             automargin=True,
             ticklabelstandoff=8,
             categoryorder="array",
-            categoryarray=y_axis_order if drill_user_id is None else list(reversed(y_labels)),
+            categoryarray=y_axis_order
+            if drill_user_id is None
+            else list(reversed(y_labels)),
         ),
         bargap=0.18,
         annotations=[
@@ -433,13 +532,18 @@ def _stacked_utilization_figure(
         ],
     )
     if drill_user_id is None:
+        max_hours = (
+            float(page_workers["hours"].max()) if not page_workers.empty else 0.0
+        )
         fig.update_layout(
+            margin=dict(l=50, r=50, t=30, b=80),
+            xaxis_range=[0, max_hours * 1.10],
             meta={
                 "page_size": page_size,
                 "current_page": current_page,
                 "total_pages": total_pages,
                 "total_workers": total_workers,
-            }
+            },
         )
     return fig
 
@@ -456,11 +560,22 @@ def stacked_utilization(
     utilization_page: int = Query(default=1, ge=1),
     db: Session = Depends(get_db),
 ) -> Response:
-    labor_df = _labor_dataframe(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids), branch)
+    labor_df = _labor_dataframe(
+        db,
+        start_date,
+        end_date,
+        _resolve_customer_ids(customer_id, customer_ids),
+        branch,
+    )
     if labor_df.empty:
-        raise HTTPException(status_code=404, detail="Brak danych ewidencji czasu do wykresu wykorzystania.")
+        raise HTTPException(
+            status_code=404,
+            detail="Brak danych ewidencji czasu do wykresu wykorzystania.",
+        )
 
-    fig = _stacked_utilization_figure(labor_df, drill_user_id, sort_by, utilization_page)
+    fig = _stacked_utilization_figure(
+        labor_df, drill_user_id, sort_by, utilization_page
+    )
     return Response(content=fig.to_json(), media_type="application/json")
 
 
@@ -472,12 +587,16 @@ def stacked_utilization_branches(
     end_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
-    labor_df = _labor_dataframe(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
+    labor_df = _labor_dataframe(
+        db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids)
+    )
     branches = []
     if not labor_df.empty:
         branches = [
             branch
-            for branch in sorted(labor_df["dzial"].dropna().astype(str).unique().tolist())
+            for branch in sorted(
+                labor_df["dzial"].dropna().astype(str).unique().tolist()
+            )
             if branch.strip()
         ]
     return JSONResponse({"branches": branches})
@@ -497,14 +616,22 @@ def inflation_simulation(
     labor_df = _labor_dataframe(db, start_date, end_date, scope_customer_ids)
     revenue_df = _revenue_dataframe(db, start_date, end_date, scope_customer_ids)
     if labor_df.empty or revenue_df.empty:
-        raise HTTPException(status_code=404, detail="Brak danych do symulacji inflacyjnej.")
+        raise HTTPException(
+            status_code=404, detail="Brak danych do symulacji inflacyjnej."
+        )
 
     monthly_cost = float(labor_df["labor_cost"].sum())
     monthly_revenue = float(revenue_df["revenue_net"].sum())
     if monthly_revenue == 0:
-        raise HTTPException(status_code=404, detail="Brak przychodu netto do symulacji inflacyjnej.")
+        raise HTTPException(
+            status_code=404, detail="Brak przychodu netto do symulacji inflacyjnej."
+        )
 
-    timeline = pd.date_range(start=pd.Timestamp.today().to_period("M").to_timestamp(), periods=months, freq="MS")
+    timeline = pd.date_range(
+        start=pd.Timestamp.today().to_period("M").to_timestamp(),
+        periods=months,
+        freq="MS",
+    )
     revenue_line = [monthly_revenue for _ in range(months)]
     cost_line = [monthly_cost * ((1 + inflation_rate) ** idx) for idx in range(months)]
     margin_line = [revenue_line[idx] - cost_line[idx] for idx in range(months)]
@@ -574,7 +701,11 @@ def _client_financials(
     if labor_df.empty or revenue_df.empty:
         return pd.DataFrame()
 
-    costs = labor_df.groupby("customer_id", as_index=False)["labor_cost"].sum().rename(columns={"labor_cost": "total_cost"})
+    costs = (
+        labor_df.groupby("customer_id", as_index=False)["labor_cost"]
+        .sum()
+        .rename(columns={"labor_cost": "total_cost"})
+    )
     revenue = (
         revenue_df.groupby("customer_id", as_index=False)
         .agg(revenue_net=("revenue_net", "sum"), revenue_gross=("revenue_gross", "sum"))
@@ -583,11 +714,19 @@ def _client_financials(
     merged = costs.merge(revenue, on="customer_id", how="outer").fillna(0.0)
     merged["margin_amount"] = merged["revenue_net"] - merged["total_cost"]
     merged["margin_pct"] = merged.apply(
-        lambda row: (row["margin_amount"] / row["revenue_net"] * 100.0) if row["revenue_net"] > 0 else 0.0,
+        lambda row: (
+            (row["margin_amount"] / row["revenue_net"] * 100.0)
+            if row["revenue_net"] > 0
+            else 0.0
+        ),
         axis=1,
     )
     merged["planned_margin_pct"] = merged.apply(
-        lambda row: ((row["revenue_gross"] - row["total_cost"]) / row["revenue_gross"] * 100.0) if row["revenue_gross"] > 0 else 0.0,
+        lambda row: (
+            ((row["revenue_gross"] - row["total_cost"]) / row["revenue_gross"] * 100.0)
+            if row["revenue_gross"] > 0
+            else 0.0
+        ),
         axis=1,
     )
     merged["customer_id"] = merged["customer_id"].astype(int)
@@ -595,7 +734,9 @@ def _client_financials(
     name_rows = name_rows.rename(columns={"id": "customer_id"})
     name_rows["customer_id"] = name_rows["customer_id"].astype(int)
     merged = merged.merge(name_rows, on="customer_id", how="left")
-    merged["customer_name"] = merged["name"].fillna("Klient " + merged["customer_id"].astype(str))
+    merged["customer_name"] = merged["name"].fillna(
+        "Klient " + merged["customer_id"].astype(str)
+    )
     merged = merged.drop(columns=["name"])
     merged["client_label"] = merged["customer_name"]
     return merged
@@ -611,9 +752,13 @@ def stacked_revenue_cost_top10(
     sort_by: str = Query(default="profit_desc"),
     db: Session = Depends(get_db),
 ) -> Response:
-    merged = _client_financials(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
+    merged = _client_financials(
+        db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids)
+    )
     if merged.empty:
-        raise HTTPException(status_code=404, detail="Brak danych do wykresu przychodów i kosztów.")
+        raise HTTPException(
+            status_code=404, detail="Brak danych do wykresu przychodów i kosztów."
+        )
 
     merged = merged.copy()
     merged["profit"] = merged["revenue_net"] - merged["total_cost"]
@@ -625,7 +770,10 @@ def stacked_revenue_cost_top10(
     top10 = merged.sort_values(sort_col, ascending=sort_asc).head(top_n)
 
     x_labels = top10["customer_id"].astype(int).astype(str)
-    full_names = [f"{n} (ID {int(c)})" for n, c in zip(top10["customer_name"], top10["customer_id"])]
+    full_names = [
+        f"{n} (ID {int(c)})"
+        for n, c in zip(top10["customer_name"], top10["customer_id"])
+    ]
     profits = top10["profit"].tolist()
     profit_y = [v if v >= 0 else None for v in profits]
     loss_y = [v if v < 0 else None for v in profits]
@@ -654,8 +802,16 @@ def stacked_revenue_cost_top10(
         template="plotly_white",
         barmode="relative",
         showlegend=True,
-        xaxis=dict(title=dict(text="ID klienta", standoff=20), automargin=True, ticklabelstandoff=8),
-        yaxis=dict(title=dict(text="Różnica przychód − koszt (PLN)", standoff=20), automargin=True, ticklabelstandoff=8),
+        xaxis=dict(
+            title=dict(text="ID klienta", standoff=20),
+            automargin=True,
+            ticklabelstandoff=8,
+        ),
+        yaxis=dict(
+            title=dict(text="Różnica przychód − koszt (PLN)", standoff=20),
+            automargin=True,
+            ticklabelstandoff=8,
+        ),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),
@@ -676,9 +832,13 @@ def margin_variance(
     sort_by: str = Query(default="revenue_desc"),
     db: Session = Depends(get_db),
 ) -> Response:
-    merged = _client_financials(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
+    merged = _client_financials(
+        db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids)
+    )
     if merged.empty:
-        raise HTTPException(status_code=404, detail="Brak danych do analizy odchyleń marży.")
+        raise HTTPException(
+            status_code=404, detail="Brak danych do analizy odchyleń marży."
+        )
 
     merged = merged.copy()
     merged["margin_variance"] = merged["planned_margin_pct"] - merged["margin_pct"]
@@ -720,8 +880,16 @@ def margin_variance(
     fig.update_layout(
         template="plotly_white",
         barmode="group",
-        xaxis=dict(title=dict(text="ID klienta", standoff=20), automargin=True, ticklabelstandoff=8),
-        yaxis=dict(title=dict(text="Marża (%)", standoff=20), automargin=True, ticklabelstandoff=8),
+        xaxis=dict(
+            title=dict(text="ID klienta", standoff=20),
+            automargin=True,
+            ticklabelstandoff=8,
+        ),
+        yaxis=dict(
+            title=dict(text="Marża (%)", standoff=20),
+            automargin=True,
+            ticklabelstandoff=8,
+        ),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor=BRAND_COLORS["surface"],
         font=dict(color=BRAND_COLORS["text"]),
@@ -744,7 +912,9 @@ def dashboard_operational(
     scope_ids = _resolve_customer_ids(customer_id, customer_ids)
     labor_df = _labor_dataframe(db, start_date, end_date, scope_ids)
     if labor_df.empty:
-        raise HTTPException(status_code=404, detail="Brak danych do dashboardu operacyjnego.")
+        raise HTTPException(
+            status_code=404, detail="Brak danych do dashboardu operacyjnego."
+        )
 
     service_name = labor_df["rodzaj_czynnosci_nazwa"].fillna("")
     activity_name = labor_df["czynnosc_nazwa"].fillna("")
@@ -768,13 +938,21 @@ def dashboard_operational(
     else:
         total_revenue = float(financials["revenue_net"].sum())
         total_cost_fin = float(financials["total_cost"].sum())
-        cost_to_revenue_pct = (total_cost_fin / total_revenue * 100.0) if total_revenue > 0 else 0.0
+        cost_to_revenue_pct = (
+            (total_cost_fin / total_revenue * 100.0) if total_revenue > 0 else 0.0
+        )
         clients_total = len(financials)
         clients_meeting = int((financials["margin_pct"] >= margin_threshold).sum())
-        clients_meeting_pct = (clients_meeting / clients_total * 100.0) if clients_total > 0 else 0.0
+        clients_meeting_pct = (
+            (clients_meeting / clients_total * 100.0) if clients_total > 0 else 0.0
+        )
 
     discount_df = _revenue_dataframe(db, start_date, end_date, scope_ids)
-    avg_discount_pct = float(discount_df["discount_pct"].astype(float).mean()) if not discount_df.empty else 0.0
+    avg_discount_pct = (
+        float(discount_df["discount_pct"].astype(float).mean())
+        if not discount_df.empty
+        else 0.0
+    )
 
     # Featured KPI (klienci z marżą) na górze pełną szerokością, pod nim 2 mniejsze gauge obok siebie
     left_fig = make_subplots(
@@ -793,8 +971,14 @@ def dashboard_operational(
             mode="gauge+number",
             value=clients_meeting_pct,
             number={"suffix": "%", "font": {"size": 30}},
-            title={"text": f"Klienci z marżą ≥ {margin_threshold:.0f}%", "font": {"size": 14}},
-            gauge={"axis": {"range": [0, 100]}, "bar": {"color": BRAND_COLORS["blue_dark"]}},
+            title={
+                "text": f"Klienci z marżą ≥ {margin_threshold:.0f}%",
+                "font": {"size": 14},
+            },
+            gauge={
+                "axis": {"range": [0, 100]},
+                "bar": {"color": BRAND_COLORS["blue_dark"]},
+            },
         ),
         row=1,
         col=1,
@@ -805,7 +989,10 @@ def dashboard_operational(
             value=cost_to_revenue_pct,
             number={"suffix": "%", "font": {"size": 30}},
             title={"text": "Koszt / Przychód (%)", "font": {"size": 14}},
-            gauge={"axis": {"range": [0, 100]}, "bar": {"color": BRAND_COLORS["accent"]}},
+            gauge={
+                "axis": {"range": [0, 100]},
+                "bar": {"color": BRAND_COLORS["accent"]},
+            },
         ),
         row=2,
         col=1,
@@ -816,7 +1003,10 @@ def dashboard_operational(
             value=avg_discount_pct,
             number={"suffix": "%", "font": {"size": 30}},
             title={"text": "Średni rabat (%)", "font": {"size": 14}},
-            gauge={"axis": {"range": [0, 100]}, "bar": {"color": BRAND_COLORS["nav_light"]}},
+            gauge={
+                "axis": {"range": [0, 100]},
+                "bar": {"color": BRAND_COLORS["nav_light"]},
+            },
         ),
         row=2,
         col=2,
@@ -837,7 +1027,13 @@ def dashboard_operational(
             hole=0.55,
             sort=False,
             showlegend=True,
-            marker={"colors": [BRAND_COLORS["accent"], BRAND_COLORS["blue"], BRAND_COLORS["nav_light"]]},
+            marker={
+                "colors": [
+                    BRAND_COLORS["accent"],
+                    BRAND_COLORS["blue"],
+                    BRAND_COLORS["nav_light"],
+                ]
+            },
             textinfo="label+percent",
             textposition="outside",
             insidetextorientation="radial",
@@ -853,7 +1049,9 @@ def dashboard_operational(
         margin=dict(l=20, r=20, t=55, b=20),
         height=420,
     )
-    return JSONResponse(content={"left": left_fig.to_plotly_json(), "right": right_fig.to_plotly_json()})
+    return JSONResponse(
+        content={"left": left_fig.to_plotly_json(), "right": right_fig.to_plotly_json()}
+    )
 
 
 @router.get("/dashboard-manager")
@@ -868,27 +1066,52 @@ def dashboard_manager(
     labor_df = _labor_dataframe(db, start_date, end_date, scope_customer_ids)
     revenue_df = _revenue_dataframe(db, start_date, end_date, scope_customer_ids)
     if labor_df.empty or revenue_df.empty:
-        raise HTTPException(status_code=404, detail="Brak danych do dashboardu managerskiego.")
+        raise HTTPException(
+            status_code=404, detail="Brak danych do dashboardu managerskiego."
+        )
 
-    labor_df["month"] = pd.to_datetime(labor_df["data"]).dt.to_period("M").dt.to_timestamp()
-    revenue_df["month"] = pd.to_datetime(revenue_df["period_date"]).dt.to_period("M").dt.to_timestamp()
-    monthly_cost = labor_df.groupby("month", as_index=False)["labor_cost"].sum().rename(columns={"labor_cost": "cost"})
+    labor_df["month"] = (
+        pd.to_datetime(labor_df["data"]).dt.to_period("M").dt.to_timestamp()
+    )
+    revenue_df["month"] = (
+        pd.to_datetime(revenue_df["period_date"]).dt.to_period("M").dt.to_timestamp()
+    )
+    monthly_cost = (
+        labor_df.groupby("month", as_index=False)["labor_cost"]
+        .sum()
+        .rename(columns={"labor_cost": "cost"})
+    )
     monthly_revenue = revenue_df.groupby("month", as_index=False)["revenue_net"].sum()
-    merged_month = monthly_revenue.merge(monthly_cost, on="month", how="outer").fillna(0.0).sort_values("month")
+    merged_month = (
+        monthly_revenue.merge(monthly_cost, on="month", how="outer")
+        .fillna(0.0)
+        .sort_values("month")
+    )
     merged_month["margin_amount"] = merged_month["revenue_net"] - merged_month["cost"]
     merged_month["margin_pct"] = merged_month.apply(
-        lambda row: ((row["revenue_net"] - row["cost"]) / row["revenue_net"] * 100.0) if row["revenue_net"] > 0 else 0.0,
+        lambda row: (
+            ((row["revenue_net"] - row["cost"]) / row["revenue_net"] * 100.0)
+            if row["revenue_net"] > 0
+            else 0.0
+        ),
         axis=1,
     )
 
     top_customer_per_month = (
-        revenue_df.groupby(["month", "customer_name"], as_index=False)["revenue_net"].sum()
+        revenue_df.groupby(["month", "customer_name"], as_index=False)["revenue_net"]
+        .sum()
         .sort_values(["month", "revenue_net"], ascending=[True, False])
         .drop_duplicates("month", keep="first")
-        .rename(columns={"customer_name": "top_customer", "revenue_net": "top_customer_revenue"})
+        .rename(
+            columns={
+                "customer_name": "top_customer",
+                "revenue_net": "top_customer_revenue",
+            }
+        )
     )
     top_dzial_per_month = (
-        labor_df.groupby(["month", "dzial"], as_index=False)["labor_cost"].sum()
+        labor_df.groupby(["month", "dzial"], as_index=False)["labor_cost"]
+        .sum()
         .sort_values(["month", "labor_cost"], ascending=[True, False])
         .drop_duplicates("month", keep="first")
         .rename(columns={"dzial": "top_dzial", "labor_cost": "top_dzial_cost"})
@@ -897,16 +1120,38 @@ def dashboard_manager(
     merged_month = merged_month.merge(top_dzial_per_month, on="month", how="left")
     merged_month["top_customer"] = merged_month["top_customer"].fillna("—")
     merged_month["top_dzial"] = merged_month["top_dzial"].fillna("—")
-    merged_month["top_customer_revenue"] = merged_month["top_customer_revenue"].fillna(0.0)
+    merged_month["top_customer_revenue"] = merged_month["top_customer_revenue"].fillna(
+        0.0
+    )
     merged_month["top_dzial_cost"] = merged_month["top_dzial_cost"].fillna(0.0)
 
     pl_months = [
-        "Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec",
-        "Lipiec", "Sierpień", "Wrzesień", "Październik", "Listopad", "Grudzień",
+        "Styczeń",
+        "Luty",
+        "Marzec",
+        "Kwiecień",
+        "Maj",
+        "Czerwiec",
+        "Lipiec",
+        "Sierpień",
+        "Wrzesień",
+        "Październik",
+        "Listopad",
+        "Grudzień",
     ]
     pl_months_short = [
-        "Sty", "Lut", "Mar", "Kwi", "Maj", "Cze",
-        "Lip", "Sie", "Wrz", "Paź", "Lis", "Gru",
+        "Sty",
+        "Lut",
+        "Mar",
+        "Kwi",
+        "Maj",
+        "Cze",
+        "Lip",
+        "Sie",
+        "Wrz",
+        "Paź",
+        "Lis",
+        "Gru",
     ]
     merged_month["month_label"] = merged_month["month"].apply(
         lambda d: f"{pl_months[d.month - 1]} {d.year}"
@@ -923,26 +1168,44 @@ def dashboard_manager(
     if total_months <= target_ticks:
         tick_indices = list(range(total_months))
     else:
-        tick_indices = sorted({
-            round(i * last_idx / (target_ticks - 1)) for i in range(target_ticks)
-        })
+        tick_indices = sorted(
+            {round(i * last_idx / (target_ticks - 1)) for i in range(target_ticks)}
+        )
     tick_subset = merged_month.iloc[tick_indices]
 
     team_stats = (
         labor_df.groupby("dzial", as_index=False)
-        .agg(team_size=("prac_id", "nunique"), total_cost=("labor_cost", "sum"), hours=("hours", "sum"))
+        .agg(
+            team_size=("prac_id", "nunique"),
+            total_cost=("labor_cost", "sum"),
+            hours=("hours", "sum"),
+        )
         .fillna(0.0)
     )
-    revenue_per_customer = revenue_df.groupby("customer_id", as_index=False)["revenue_net"].sum()
-    revenue_by_dzial = labor_df[["dzial", "customer_id"]].drop_duplicates().merge(
-        revenue_per_customer,
-        on="customer_id",
-        how="left",
+    revenue_per_customer = revenue_df.groupby("customer_id", as_index=False)[
+        "revenue_net"
+    ].sum()
+    revenue_by_dzial = (
+        labor_df[["dzial", "customer_id"]]
+        .drop_duplicates()
+        .merge(
+            revenue_per_customer,
+            on="customer_id",
+            how="left",
+        )
     )
-    revenue_team = revenue_by_dzial.groupby("dzial", as_index=False)["revenue_net"].sum().fillna(0.0)
+    revenue_team = (
+        revenue_by_dzial.groupby("dzial", as_index=False)["revenue_net"]
+        .sum()
+        .fillna(0.0)
+    )
     team_stats = team_stats.merge(revenue_team, on="dzial", how="left").fillna(0.0)
     team_stats["margin_pct"] = team_stats.apply(
-        lambda row: ((row["revenue_net"] - row["total_cost"]) / row["revenue_net"] * 100.0) if row["revenue_net"] > 0 else 0.0,
+        lambda row: (
+            ((row["revenue_net"] - row["total_cost"]) / row["revenue_net"] * 100.0)
+            if row["revenue_net"] > 0
+            else 0.0
+        ),
         axis=1,
     )
 
@@ -957,7 +1220,16 @@ def dashboard_manager(
             xaxis="x1",
             yaxis="y1",
             customdata=merged_month[
-                ["revenue_net", "cost", "margin_amount", "top_customer", "top_customer_revenue", "top_dzial", "top_dzial_cost", "month_label"]
+                [
+                    "revenue_net",
+                    "cost",
+                    "margin_amount",
+                    "top_customer",
+                    "top_customer_revenue",
+                    "top_dzial",
+                    "top_dzial_cost",
+                    "month_label",
+                ]
             ].values,
             hovertemplate=(
                 "<b>%{customdata[7]}</b><br>"
@@ -984,7 +1256,9 @@ def dashboard_manager(
                 color="rgba(47, 125, 202, 0.22)",
                 line=dict(color=BRAND_COLORS["blue_dark"], width=2.2),
             ),
-            customdata=team_stats[["dzial", "team_size", "total_cost", "revenue_net", "margin_pct"]].values,
+            customdata=team_stats[
+                ["dzial", "team_size", "total_cost", "revenue_net", "margin_pct"]
+            ].values,
             xaxis="x2",
             yaxis="y2",
             hovertemplate=(
@@ -1013,9 +1287,21 @@ def dashboard_manager(
             ticktext=tick_subset["month_label_short"].tolist(),
             tickangle=0,
         ),
-        yaxis=dict(title=dict(text="Marża (%)", standoff=20), ticklabelstandoff=8, automargin=True),
-        xaxis2=dict(title=dict(text="Wielkość zespołu", standoff=20), ticklabelstandoff=8, automargin=True),
-        yaxis2=dict(title=dict(text="Marża (%)", standoff=20), ticklabelstandoff=8, automargin=True),
+        yaxis=dict(
+            title=dict(text="Marża (%)", standoff=20),
+            ticklabelstandoff=8,
+            automargin=True,
+        ),
+        xaxis2=dict(
+            title=dict(text="Wielkość zespołu", standoff=20),
+            ticklabelstandoff=8,
+            automargin=True,
+        ),
+        yaxis2=dict(
+            title=dict(text="Marża (%)", standoff=20),
+            ticklabelstandoff=8,
+            automargin=True,
+        ),
     )
     return Response(content=fig.to_json(), media_type="application/json")
 
@@ -1034,14 +1320,24 @@ def dashboard_executive(
     labor_df = _labor_dataframe(db, start_date, end_date, scope_customer_ids)
     revenue_df = _revenue_dataframe(db, start_date, end_date, scope_customer_ids)
     if labor_df.empty or revenue_df.empty:
-        raise HTTPException(status_code=404, detail="Brak danych do dashboardu zarządczego.")
+        raise HTTPException(
+            status_code=404, detail="Brak danych do dashboardu zarządczego."
+        )
 
     labor_df = labor_df.copy()
     revenue_df = revenue_df.copy()
-    labor_df["service_label"] = labor_df["rodzaj_czynnosci_nazwa"].fillna(labor_df["rodzaj_czynnosci_id"]).astype(str)
+    labor_df["service_label"] = (
+        labor_df["rodzaj_czynnosci_nazwa"]
+        .fillna(labor_df["rodzaj_czynnosci_id"])
+        .astype(str)
+    )
 
-    labor_df["month"] = pd.to_datetime(labor_df["data"]).dt.to_period("M").dt.to_timestamp()
-    revenue_df["month"] = pd.to_datetime(revenue_df["period_date"]).dt.to_period("M").dt.to_timestamp()
+    labor_df["month"] = (
+        pd.to_datetime(labor_df["data"]).dt.to_period("M").dt.to_timestamp()
+    )
+    revenue_df["month"] = (
+        pd.to_datetime(revenue_df["period_date"]).dt.to_period("M").dt.to_timestamp()
+    )
 
     page_size = 25
     current_page = 1
@@ -1049,19 +1345,29 @@ def dashboard_executive(
     total_items = 0
 
     if heatmap_mode == "departments":
-        labor_monthly = labor_df.groupby(["dzial", "month"], as_index=False)["labor_cost"].sum()
-        revenue_monthly = revenue_df.groupby("month", as_index=False)["revenue_net"].sum()
+        labor_monthly = labor_df.groupby(["dzial", "month"], as_index=False)[
+            "labor_cost"
+        ].sum()
+        revenue_monthly = revenue_df.groupby("month", as_index=False)[
+            "revenue_net"
+        ].sum()
         total_cost_monthly = (
-            labor_monthly.groupby("month", as_index=False)["labor_cost"].sum()
+            labor_monthly.groupby("month", as_index=False)["labor_cost"]
+            .sum()
             .rename(columns={"labor_cost": "total_cost"})
         )
         labor_monthly = labor_monthly.merge(total_cost_monthly, on="month", how="left")
-        labor_monthly = labor_monthly.merge(revenue_monthly, on="month", how="left").fillna(0.0)
+        labor_monthly = labor_monthly.merge(
+            revenue_monthly, on="month", how="left"
+        ).fillna(0.0)
         labor_monthly["revenue_net"] = (
-            labor_monthly["revenue_net"] * labor_monthly["labor_cost"]
+            labor_monthly["revenue_net"]
+            * labor_monthly["labor_cost"]
             / labor_monthly["total_cost"].replace(0, pd.NA)
         ).fillna(0.0)
-        labor_monthly["profit"] = labor_monthly["revenue_net"] - labor_monthly["labor_cost"]
+        labor_monthly["profit"] = (
+            labor_monthly["revenue_net"] - labor_monthly["labor_cost"]
+        )
 
         all_months = sorted(labor_monthly["month"].unique())
         all_rows = sorted(labor_monthly["dzial"].unique())
@@ -1071,21 +1377,40 @@ def dashboard_executive(
         current_page = min(heatmap_page, total_pages)
         page_start = (current_page - 1) * page_size
         page_rows = all_rows[page_start : page_start + page_size]
-        full_index = pd.MultiIndex.from_product([page_rows, all_months], names=["dzial", "month"])
-        labor_monthly = labor_monthly.set_index(["dzial", "month"]).reindex(full_index).reset_index()
+        full_index = pd.MultiIndex.from_product(
+            [page_rows, all_months], names=["dzial", "month"]
+        )
+        labor_monthly = (
+            labor_monthly.set_index(["dzial", "month"])
+            .reindex(full_index)
+            .reset_index()
+        )
 
         # has_data: NaN po reindex = brak danych (PRZED fillna)
-        has_data_pivot = labor_monthly.pivot(index="dzial", columns="month", values="profit").notna()
+        has_data_pivot = labor_monthly.pivot(
+            index="dzial", columns="month", values="profit"
+        ).notna()
         labor_monthly["profit"] = labor_monthly["profit"].fillna(0.0)
         pivot = labor_monthly.pivot(index="dzial", columns="month", values="profit")
         y_labels = [str(r) for r in pivot.index]
         y_title = "Dział"
     else:
-        labor_monthly = labor_df.groupby(["customer_id", "month"], as_index=False)["labor_cost"].sum()
-        revenue_monthly = revenue_df.groupby(["customer_id", "month"], as_index=False)["revenue_net"].sum()
+        labor_monthly = labor_df.groupby(["customer_id", "month"], as_index=False)[
+            "labor_cost"
+        ].sum()
+        revenue_monthly = revenue_df.groupby(["customer_id", "month"], as_index=False)[
+            "revenue_net"
+        ].sum()
 
-        all_months = sorted(set(labor_monthly["month"].tolist() + revenue_monthly["month"].tolist()))
-        all_customers = sorted(set(labor_monthly["customer_id"].tolist() + revenue_monthly["customer_id"].tolist()))
+        all_months = sorted(
+            set(labor_monthly["month"].tolist() + revenue_monthly["month"].tolist())
+        )
+        all_customers = sorted(
+            set(
+                labor_monthly["customer_id"].tolist()
+                + revenue_monthly["customer_id"].tolist()
+            )
+        )
         total_items = len(all_customers)
         page_size = 25
         total_pages = max(1, (total_items + page_size - 1) // page_size)
@@ -1093,14 +1418,18 @@ def dashboard_executive(
         page_start = (current_page - 1) * page_size
         page_customers = all_customers[page_start : page_start + page_size]
 
-        full_index = pd.MultiIndex.from_product([page_customers, all_months], names=["customer_id", "month"])
+        full_index = pd.MultiIndex.from_product(
+            [page_customers, all_months], names=["customer_id", "month"]
+        )
         heatmap_df = (
             labor_monthly.set_index(["customer_id", "month"])
             .join(revenue_monthly.set_index(["customer_id", "month"]), how="outer")
             .reindex(full_index)
         )
         # has_data: True gdzie przynajmniej jedna kolumna nie jest NaN (PRZED fillna)
-        has_data_pivot = heatmap_df.notna().any(axis=1).unstack(level="month").fillna(False)
+        has_data_pivot = (
+            heatmap_df.notna().any(axis=1).unstack(level="month").fillna(False)
+        )
         heatmap_df = heatmap_df.fillna(0.0).reset_index()
         heatmap_df["profit"] = heatmap_df["revenue_net"] - heatmap_df["labor_cost"]
         pivot = heatmap_df.pivot(index="customer_id", columns="month", values="profit")
@@ -1108,11 +1437,17 @@ def dashboard_executive(
         y_title = "Klient"
 
     # Wyrównaj has_data_pivot do pivot (gwarantuje ten sam porządek wierszy i kolumn)
-    has_data_arr = has_data_pivot.reindex(index=pivot.index, columns=pivot.columns).fillna(False).values
+    has_data_arr = (
+        has_data_pivot.reindex(index=pivot.index, columns=pivot.columns)
+        .fillna(False)
+        .values
+    )
     profit_values_raw = pivot.values.astype(float)
 
     real_values = profit_values_raw[has_data_arr]
-    max_abs_profit = max(float(abs(real_values).max()) if real_values.size > 0 else 1.0, 1.0)
+    max_abs_profit = max(
+        float(abs(real_values).max()) if real_values.size > 0 else 1.0, 1.0
+    )
 
     # Sentinel poniżej zmin — komórki bez danych dostaną tę wartość.
     # Colorscale rezerwuje dolne 20% skali (0.0–0.2) dla koloru szarego.
@@ -1123,8 +1458,24 @@ def dashboard_executive(
     _GREY_FRAC = 0.2
     _ZERO_FRAC = 0.6
 
-    pl_months_short = ["Sty", "Lut", "Mar", "Kwi", "Maj", "Cze", "Lip", "Sie", "Wrz", "Paź", "Lis", "Gru"]
-    x_labels = [f"{pl_months_short[col.month - 1]} {str(col.year)[-2:]}" for col in pivot.columns]
+    pl_months_short = [
+        "Sty",
+        "Lut",
+        "Mar",
+        "Kwi",
+        "Maj",
+        "Cze",
+        "Lip",
+        "Sie",
+        "Wrz",
+        "Paź",
+        "Lis",
+        "Gru",
+    ]
+    x_labels = [
+        f"{pl_months_short[col.month - 1]} {str(col.year)[-2:]}"
+        for col in pivot.columns
+    ]
 
     _MAX_LABEL = 18  # skrócona etykieta osi Y; pełna nazwa jest w hoverze
     y_labels_full = y_labels
@@ -1136,6 +1487,7 @@ def dashboard_executive(
         result = [_trunc(lbl, max_len) for lbl in labels]
         # Grupy duplikatów — wydłużaj prefiks aż każdy będzie unikalny
         from collections import defaultdict
+
         groups: dict = defaultdict(list)
         for i, s in enumerate(result):
             groups[s].append(i)
@@ -1169,13 +1521,17 @@ def dashboard_executive(
                 val = float(profit_values_raw[r, c])
                 z_row.append(val)
                 zm_row.append(None)
-                ht_row.append(f"<b>{full_name}</b><br>Miesiąc: {x_labels[c]}<br>Wynik: {val:,.0f} PLN")
+                ht_row.append(
+                    f"<b>{full_name}</b><br>Miesiąc: {x_labels[c]}<br>Wynik: {val:,.0f} PLN"
+                )
                 ht_m_row.append("")
             else:
                 z_row.append(None)
                 zm_row.append(1)
                 ht_row.append("")
-                ht_m_row.append(f"<b>{full_name}</b><br>Miesiąc: {x_labels[c]}<br>Wynik: Brak danych")
+                ht_m_row.append(
+                    f"<b>{full_name}</b><br>Miesiąc: {x_labels[c]}<br>Wynik: Brak danych"
+                )
         z_values.append(z_row)
         z_missing.append(zm_row)
         hovertext_arr.append(ht_row)
@@ -1195,7 +1551,11 @@ def dashboard_executive(
         zmax=max_abs_profit,
         zauto=False,
         showlegend=False,
-        colorbar={"title": {"text": "Wynik (PLN)<br><span style='font-size:10px'>Szary = brak danych</span>"}},
+        colorbar={
+            "title": {
+                "text": "Wynik (PLN)<br><span style='font-size:10px'>Szary = brak danych</span>"
+            }
+        },
         xgap=2,
         ygap=1,
         xaxis="x",
@@ -1220,16 +1580,27 @@ def dashboard_executive(
         hovertemplate="%{text}<extra></extra>",
     )
 
-    service_costs = (
-        labor_df.groupby(["customer_id", "dzial", "service_label"], as_index=False)["labor_cost"]
-        .sum()
+    service_costs = labor_df.groupby(
+        ["customer_id", "dzial", "service_label"], as_index=False
+    )["labor_cost"].sum()
+    customer_revenue = revenue_df.groupby("customer_id", as_index=False)[
+        "revenue_net"
+    ].sum()
+    service_costs = service_costs.merge(
+        customer_revenue, on="customer_id", how="left"
+    ).fillna({"revenue_net": 0.0})
+    customer_labor_cost = service_costs.groupby("customer_id")["labor_cost"].transform(
+        "sum"
     )
-    customer_revenue = revenue_df.groupby("customer_id", as_index=False)["revenue_net"].sum()
-    service_costs = service_costs.merge(customer_revenue, on="customer_id", how="left").fillna({"revenue_net": 0.0})
-    customer_labor_cost = service_costs.groupby("customer_id")["labor_cost"].transform("sum")
-    service_costs["allocated_revenue"] = service_costs["revenue_net"] * service_costs["labor_cost"] / customer_labor_cost.replace(0, pd.NA)
+    service_costs["allocated_revenue"] = (
+        service_costs["revenue_net"]
+        * service_costs["labor_cost"]
+        / customer_labor_cost.replace(0, pd.NA)
+    )
     service_costs["allocated_revenue"] = service_costs["allocated_revenue"].fillna(0.0)
-    service_costs["profit"] = service_costs["allocated_revenue"] - service_costs["labor_cost"]
+    service_costs["profit"] = (
+        service_costs["allocated_revenue"] - service_costs["labor_cost"]
+    )
     scatter_df = (
         service_costs.groupby(["dzial", "service_label"], as_index=False)
         .agg(
@@ -1248,7 +1619,9 @@ def dashboard_executive(
         x=scatter_df["labor_cost"].tolist(),
         y=scatter_df["revenue_net"].tolist(),
         mode="markers",
-        customdata=scatter_df[["dzial", "service_label", "profit", "customers"]].values.tolist(),
+        customdata=scatter_df[
+            ["dzial", "service_label", "profit", "customers"]
+        ].values.tolist(),
         marker=dict(
             size=(scatter_df["bubble_size"] / bubble_scale * 42 + 10).tolist(),
             color=scatter_df["profit"].tolist(),
@@ -1260,7 +1633,7 @@ def dashboard_executive(
             cmin=float(scatter_df["profit"].min()) if not scatter_df.empty else -1.0,
             cmax=float(scatter_df["profit"].max()) if not scatter_df.empty else 1.0,
             showscale=True,
-            colorbar={"title": "Zysk (PLN)"},
+            colorbar=dict(title=dict(text="Zysk (PLN)"), outlinewidth=0),
             line=dict(color="rgba(34, 0, 75, 0.25)", width=1),
             opacity=0.82,
         ),
@@ -1313,11 +1686,18 @@ def bullet_progress(
     top_n: int = Query(default=8, ge=3, le=50),
     db: Session = Depends(get_db),
 ) -> Response:
-    labor_df = _labor_dataframe(db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids))
+    labor_df = _labor_dataframe(
+        db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids)
+    )
     if labor_df.empty:
         raise HTTPException(status_code=404, detail="Brak danych do wykresu bullet.")
 
-    contract_hours = labor_df.groupby("customer_id", as_index=False)["hours"].sum().sort_values("hours", ascending=False).head(top_n)
+    contract_hours = (
+        labor_df.groupby("customer_id", as_index=False)["hours"]
+        .sum()
+        .sort_values("hours", ascending=False)
+        .head(top_n)
+    )
     contract_hours["limit_hours"] = contract_hours["hours"] * 1.15
 
     fig = go.Figure()
@@ -1335,7 +1715,10 @@ def bullet_progress(
                 gauge={
                     "shape": "bullet",
                     "axis": {"range": [0, float(row["limit_hours"])]},
-                    "threshold": {"line": {"color": BRAND_COLORS["accent"], "width": 2}, "value": float(row["limit_hours"])},
+                    "threshold": {
+                        "line": {"color": BRAND_COLORS["accent"], "width": 2},
+                        "value": float(row["limit_hours"]),
+                    },
                     "bar": {"color": BRAND_COLORS["blue_dark"]},
                 },
                 domain={"x": [0.08, 0.95], "y": [y0, y1]},
