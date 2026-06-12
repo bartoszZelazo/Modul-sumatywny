@@ -123,6 +123,8 @@ createApp({
       scatterZoomed: false,
       trendZoomed: false,
       teamEfficiencyZoomed: false,
+      heatmapZoomed: false,
+      waterfallZoomed: false,
     };
   },
 
@@ -1081,6 +1083,7 @@ createApp({
         "/dashboard-operational",
         { margin_threshold: this.operationalMarginThreshold },
       );
+      this.waterfallZoomed = false;
       await this._renderBatch([
         {
           id: "op-chart-waterfall",
@@ -1088,6 +1091,24 @@ createApp({
         },
         { id: "op-chart-bullet", req: this.fetchChart("/bullet-progress") },
       ]);
+      const waterfallEl = document.getElementById("op-chart-waterfall");
+      if (
+        waterfallEl &&
+        !waterfallEl.__waterfallRelayoutBound &&
+        waterfallEl.on
+      ) {
+        waterfallEl.on("plotly_relayout", (eventData) => {
+          if (eventData["xaxis.autorange"] || eventData["yaxis.autorange"]) {
+            this.waterfallZoomed = false;
+          } else if (
+            eventData["xaxis.range[0]"] !== undefined ||
+            eventData["xaxis.range"] !== undefined
+          ) {
+            this.waterfallZoomed = true;
+          }
+        });
+        waterfallEl.__waterfallRelayoutBound = true;
+      }
       await this.renderPlot("op-chart-sla", operationalDashboard.left);
       await this.renderPlot("op-chart-mix", operationalDashboard.right);
     },
@@ -1191,7 +1212,22 @@ createApp({
         this.heatmapClientPage = this.heatmapPageMeta.currentPage;
         this.heatmapPagesByMode[this.heatmapMode] = this.heatmapClientPage;
       }
+      this.heatmapZoomed = false;
       await this.renderPlot("exec-chart-heatmap", split.heatmap);
+      const heatmapEl = document.getElementById("exec-chart-heatmap");
+      if (heatmapEl && !heatmapEl.__heatmapRelayoutBound && heatmapEl.on) {
+        heatmapEl.on("plotly_relayout", (eventData) => {
+          if (eventData["xaxis.autorange"] || eventData["yaxis.autorange"]) {
+            this.heatmapZoomed = false;
+          } else if (
+            eventData["xaxis.range[0]"] !== undefined ||
+            eventData["xaxis.range"] !== undefined
+          ) {
+            this.heatmapZoomed = true;
+          }
+        });
+        heatmapEl.__heatmapRelayoutBound = true;
+      }
     },
 
     async changeHeatmapClientPage(delta) {
@@ -1237,7 +1273,22 @@ createApp({
       }
       await this.loadExecutiveUtilizationBranches();
       await this.loadExecutiveUtilizationChart();
+      this.heatmapZoomed = false;
       await this.renderPlot("exec-chart-heatmap", split.heatmap);
+      const heatmapEl = document.getElementById("exec-chart-heatmap");
+      if (heatmapEl && !heatmapEl.__heatmapRelayoutBound && heatmapEl.on) {
+        heatmapEl.on("plotly_relayout", (eventData) => {
+          if (eventData["xaxis.autorange"] || eventData["yaxis.autorange"]) {
+            this.heatmapZoomed = false;
+          } else if (
+            eventData["xaxis.range[0]"] !== undefined ||
+            eventData["xaxis.range"] !== undefined
+          ) {
+            this.heatmapZoomed = true;
+          }
+        });
+        heatmapEl.__heatmapRelayoutBound = true;
+      }
       await this.renderPlot("exec-chart-scatter", split.scatter);
       const scatterEl = document.getElementById("exec-chart-scatter");
       if (scatterEl && !scatterEl.__scatterRelayoutBound && scatterEl.on) {
@@ -1330,6 +1381,28 @@ createApp({
       if (nextPage === this.utilizationPage) return;
       this.utilizationPage = nextPage;
       await this.loadExecutiveUtilizationChart();
+    },
+
+    resetWaterfallZoom() {
+      const el = document.getElementById("op-chart-waterfall");
+      if (el && window.Plotly) {
+        Plotly.relayout(el, {
+          "xaxis.autorange": true,
+          "yaxis.autorange": true,
+        });
+      }
+      this.waterfallZoomed = false;
+    },
+
+    resetHeatmapZoom() {
+      const el = document.getElementById("exec-chart-heatmap");
+      if (el && window.Plotly) {
+        Plotly.relayout(el, {
+          "xaxis.autorange": true,
+          "yaxis.autorange": true,
+        });
+      }
+      this.heatmapZoomed = false;
     },
 
     resetTrendZoom() {
@@ -1656,11 +1729,20 @@ createApp({
               <h3>Kaskadowy rozkład rentowności</h3>
               <p class="panel-desc">Przychód minus koszty robocizny per dział - wynik to marża brutto.</p>
             </div>
-            <div
-              :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
-            >
-              <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
-              {{ appliedScopeLabel.text }}
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button
+                v-if="waterfallZoomed"
+                type="button"
+                class="cta compact"
+                @click="resetWaterfallZoom"
+                aria-label="Resetuj widok wykresu"
+              >&#x21BA; Resetuj</button>
+              <div
+                :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
+              >
+                <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
+                {{ appliedScopeLabel.text }}
+              </div>
             </div>
           </div>
           <div id="op-chart-waterfall" class="plotly-container compact-plot"></div>
@@ -2075,6 +2157,13 @@ createApp({
                 <p class="panel-desc">Zysk i strata per {{ heatmapMode === 'clients' ? 'klient' : 'dział' }} i miesiąc.</p>
               </div>
               <div class="dashboard-controls">
+                <button
+                  v-if="heatmapZoomed"
+                  type="button"
+                  class="cta compact"
+                  @click="resetHeatmapZoom"
+                  aria-label="Resetuj widok wykresu"
+                >&#x21BA; Resetuj</button>
                 <span class="chart-scope-pill">{{ heatmapClientPageLabel }}</span>
                 <div class="heatmap-page-control">
                   <span class="heatmap-page-control-label">{{ heatmapMode === 'clients' ? 'Strona klientów' : 'Strona działów' }}</span>
