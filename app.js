@@ -121,6 +121,8 @@ createApp({
 
       chartsLoaded: { operational: false, manager: false, executive: false },
       scatterZoomed: false,
+      trendZoomed: false,
+      teamEfficiencyZoomed: false,
     };
   },
 
@@ -661,7 +663,7 @@ createApp({
         this.showToast("Brak wybranego modelu rozliczenia", "warn", 2600);
       }
     },
-    async renderPlot(id, figure) {
+    async renderPlot(id, figure, extraConfig = {}) {
       await this.$nextTick();
       const el = document.getElementById(id);
       if (!el || !window.Plotly) return;
@@ -669,7 +671,22 @@ createApp({
         responsive: true,
         displaylogo: false,
         locale: "pl",
+        ...extraConfig,
       });
+    },
+    _frozenConfig() {
+      return {
+        modeBarButtonsToRemove: [
+          "zoom2d",
+          "pan2d",
+          "zoomIn2d",
+          "zoomOut2d",
+          "autoScale2d",
+          "resetScale2d",
+          "select2d",
+          "lasso2d",
+        ],
+      };
     },
     splitManagerDashboard(figure) {
       const parsed = typeof figure === "string" ? JSON.parse(figure) : figure;
@@ -1040,13 +1057,21 @@ createApp({
       await this.$nextTick();
       const renders = [];
       settled.forEach((r, i) => {
-        if (r.status === "fulfilled")
-          renders.push(this.renderPlot(jobs[i].id, r.value));
-        else
+        if (r.status === "fulfilled") {
+          const job = jobs[i];
+          const fig = job.layoutPatch
+            ? {
+                ...r.value,
+                layout: { ...(r.value.layout || {}), ...job.layoutPatch },
+              }
+            : r.value;
+          renders.push(this.renderPlot(job.id, fig, job.config || {}));
+        } else {
           console.warn(
             `Wykres ${jobs[i].id} nie załadowany:`,
             r.reason?.message,
           );
+        }
       });
       await Promise.all(renders);
     },
@@ -1090,6 +1115,8 @@ createApp({
             top_n: this.top10N,
             sort_by: this.zyskSort,
           }),
+          layoutPatch: { dragmode: false },
+          config: this._frozenConfig(),
         },
         {
           id: "mgr-chart-variance",
@@ -1097,12 +1124,32 @@ createApp({
             top_n: this.varianceTopN,
             sort_by: this.varianceSort,
           }),
+          layoutPatch: { dragmode: false },
+          config: this._frozenConfig(),
         },
       ]);
       const managerDashboard = await managerDashboardPromise;
       const split = this.splitManagerDashboard(managerDashboard);
       await this.renderPlot("mgr-chart-margin-trend", split.trend);
       await this.renderPlot("mgr-chart-team-efficiency", split.team);
+      [
+        { id: "mgr-chart-margin-trend", flag: "trendZoomed" },
+        { id: "mgr-chart-team-efficiency", flag: "teamEfficiencyZoomed" },
+      ].forEach(({ id, flag }) => {
+        const el = document.getElementById(id);
+        if (!el || el[`__${id}RelayoutBound`] || !el.on) return;
+        el.on("plotly_relayout", (eventData) => {
+          if (eventData["xaxis.autorange"] || eventData["yaxis.autorange"]) {
+            this[flag] = false;
+          } else if (
+            eventData["xaxis.range[0]"] !== undefined ||
+            eventData["xaxis.range"] !== undefined
+          ) {
+            this[flag] = true;
+          }
+        });
+        el[`__${id}RelayoutBound`] = true;
+      });
       if (this.selectedServiceId) await this.runProjection();
     },
 
@@ -1285,6 +1332,28 @@ createApp({
       await this.loadExecutiveUtilizationChart();
     },
 
+    resetTrendZoom() {
+      const el = document.getElementById("mgr-chart-margin-trend");
+      if (el && window.Plotly) {
+        Plotly.relayout(el, {
+          "xaxis.autorange": true,
+          "yaxis.autorange": true,
+        });
+      }
+      this.trendZoomed = false;
+    },
+
+    resetTeamEfficiencyZoom() {
+      const el = document.getElementById("mgr-chart-team-efficiency");
+      if (el && window.Plotly) {
+        Plotly.relayout(el, {
+          "xaxis.autorange": true,
+          "yaxis.autorange": true,
+        });
+      }
+      this.teamEfficiencyZoomed = false;
+    },
+
     resetScatterZoom() {
       const el = document.getElementById("exec-chart-scatter");
       if (el && window.Plotly) {
@@ -1319,14 +1388,22 @@ createApp({
         top_n: this.top10N,
         sort_by: this.zyskSort,
       });
-      await this.renderPlot("mgr-chart-stacked", fig);
+      await this.renderPlot(
+        "mgr-chart-stacked",
+        { ...fig, layout: { ...fig.layout, dragmode: false } },
+        this._frozenConfig(),
+      );
     },
     async reloadVariance() {
       const fig = await this.fetchChart("/margin-variance", {
         top_n: this.varianceTopN,
         sort_by: this.varianceSort,
       });
-      await this.renderPlot("mgr-chart-variance", fig);
+      await this.renderPlot(
+        "mgr-chart-variance",
+        { ...fig, layout: { ...fig.layout, dragmode: false } },
+        this._frozenConfig(),
+      );
     },
 
     async runProjection() {
@@ -1774,11 +1851,20 @@ createApp({
                 <h3>Trend marży</h3>
                 <p class="panel-desc">Miesięczny trend marży w czasie.</p>
               </div>
-              <div
-                :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
-              >
-                <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
-                {{ appliedScopeLabel.text }}
+              <div style="display:flex;align-items:center;gap:8px;">
+                <button
+                  v-if="trendZoomed"
+                  type="button"
+                  class="cta compact"
+                  @click="resetTrendZoom"
+                  aria-label="Resetuj widok wykresu"
+                >↺ Resetuj</button>
+                <div
+                  :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
+                >
+                  <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
+                  {{ appliedScopeLabel.text }}
+                </div>
               </div>
             </div>
             <div id="mgr-chart-margin-trend" class="plotly-container compact-plot"></div>
@@ -1789,11 +1875,20 @@ createApp({
                 <h3>Efektywność zespołów</h3>
                 <p class="panel-desc">Zależność wielkości zespołu od marży.</p>
               </div>
-              <div
-                :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
-              >
-                <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
-                {{ appliedScopeLabel.text }}
+              <div style="display:flex;align-items:center;gap:8px;">
+                <button
+                  v-if="teamEfficiencyZoomed"
+                  type="button"
+                  class="cta compact"
+                  @click="resetTeamEfficiencyZoom"
+                  aria-label="Resetuj widok wykresu"
+                >↺ Resetuj</button>
+                <div
+                  :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
+                >
+                  <span>{{ appliedScopeLabel.type === 'client' ? '' : '' }}</span>
+                  {{ appliedScopeLabel.text }}
+                </div>
               </div>
             </div>
             <div id="mgr-chart-team-efficiency" class="plotly-container compact-plot"></div>
