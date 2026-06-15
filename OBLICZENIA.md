@@ -195,4 +195,4 @@ Brak parametrów = pełny portfel (agregat wszystkich klientów i całego zakres
 | Backend | Python 3.12 · FastAPI · SQLAlchemy · pandas · Plotly |
 | Frontend | Vue 3 (CDN, bez buildu) · Plotly.js 2.35.2 |
 | Wykresy | Generowane server-side jako JSON Plotly, renderowane client-side |
-| Uruchomienie | `start.py` → Docker Compose (DB + backend) + Python HTTP server (frontend) |
+| Uruchomienie | Docker Compose (DB + backend) + statyczny serwer plików dla frontendu (Python HTTP server / VS Code Live Server) |

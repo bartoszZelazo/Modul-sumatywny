@@ -38,11 +38,12 @@
 | Frontend | Vue 3 (CDN) · Plotly.js 2.35.2 · vanilla CSS | 8080 |
 
 ```bash
-python start.py                          # uruchamia wszystko (DB+backend w Dockerze, frontend HTTP)
-docker-compose up --build                # po zmianach w backendzie (patrz §6 Gotchas)
+cd database && docker-compose up --build   # DB + backend (port 8001); --build wymagany po zmianach w backendzie (§6)
+python -m http.server 8080                  # frontend z katalogu głównego (lub VS Code Live Server, port 5500)
 ```
 
-- `start.py` → `docker-compose up` w `database/` + `python -m http.server 8080`
+- Brak `start.py` — DB+backend startują przez `docker-compose` w `database/`, frontend osobno (statyczny serwer plików).
+- CORS dozwala porty `8080` i `5500` (+ warianty `127.0.0.1`) — patrz `config.py`.
 - API docs: `http://localhost:8001/docs`
 
 ---
@@ -59,7 +60,6 @@ docker-compose up --build                # po zmianach w backendzie (patrz §6 G
 │                               #   methods     l. 422–1047
 │                               #   template    l. 1048+
 ├── styles.css                  # 2528 linii — wszystkie style
-├── start.py                    # launcher
 ├── AGENTS.md                   # ten plik
 ├── CLAUDE.md                   # wskaźnik dla Claude Code
 ├── .cursorrules                # wskaźnik dla Cursor
@@ -249,4 +249,4 @@ GET  /admin/customers, /admin/services
 - `charts.py` (1166 l.) — `Grep` po `@router.get("/xxx")` lub nazwie helpera.
 - `init.sql` — przeczytaj raz (schemat + CTE names), potem `Grep` po tabeli/kolumnie.
 
-**Małe pliki — czytaj w całości:** `main.py`, `config.py`, `session.py`, `health.py`, `Dockerfile`, `docker-compose.yml`, `start.py`, `index.html`, `OBLICZENIA.md`.
+**Małe pliki — czytaj w całości:** `main.py`, `config.py`, `session.py`, `health.py`, `Dockerfile`, `docker-compose.yml`, `index.html`, `OBLICZENIA.md`.
