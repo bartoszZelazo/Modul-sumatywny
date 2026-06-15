@@ -2560,7 +2560,7 @@ input {
 .data-table th.sortable.active-sort,
 .table-scroll .data-table th.sortable.active-sort:hover {
     color: var(--accent);
-    background: rgba(255, 106, 26, 0.08);
+    background: rgb(255, 255, 255);
     box-shadow: inset 0 -2px 0 var(--accent);
 }
 
