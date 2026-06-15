@@ -971,6 +971,7 @@ createApp({
 
     async switchView(view) {
       this.currentView = view;
+      window.scrollTo({ top: 0, behavior: "auto" });
       if (!this.chartsLoaded[view]) {
         await this.loadViewCharts(view);
       }
