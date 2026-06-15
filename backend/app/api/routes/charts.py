@@ -934,8 +934,8 @@ def dashboard_operational(
 
     right_fig = go.Figure(
         go.Pie(
-            labels=["Billable", "Non-billable", "Backlog"],
-            values=[billable_hours, non_billable_hours, backlog_hours],
+            labels=["Billable", "Non-billable"],
+            values=[billable_hours, non_billable_hours],
             hole=0.55,
             sort=False,
             showlegend=True,
