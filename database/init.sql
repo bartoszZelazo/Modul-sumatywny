@@ -542,7 +542,13 @@ SELECT
         + ((m.month_no - 1) || ' months')::interval
         + INTERVAL '15 days'
     )::date AS period_date,
-    ROUND((200 + random() * 1500)::numeric, 2) AS revenue_gross,
+    -- Syntetyczne straty: wybrane klienty (id % 10 IN (4, 9)) mają przychód
+    -- znacznie poniżej kosztu pracy -> ujemny zysk -> pomarańczowy słupek "Strata".
+    CASE
+        WHEN c.id % 10 IN (4, 9)
+            THEN ROUND((20 + random() * 110)::numeric, 2)
+        ELSE ROUND((200 + random() * 1500)::numeric, 2)
+    END AS revenue_gross,
     ROUND((random() * 20)::numeric, 2) AS discount_pct
 FROM customer c
 CROSS JOIN months m

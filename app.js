@@ -69,6 +69,10 @@ createApp({
       managerTablePage: 1,
       managerTablePageSize: 50,
 
+      riskSort: { col: "margin_pct", dir: "asc" },
+      riskTablePage: 1,
+      riskTablePageSize: 10,
+
       projectionLoading: false,
       projectionResult: null,
       projectionSyncTimer: null,
@@ -249,7 +253,7 @@ createApp({
         .sort(
           (a, b) => this.toNumber(b.total_cost) - this.toNumber(a.total_cost),
         )
-        .slice(0, 6);
+        .slice(0, 9);
       const max = Math.max(...rows.map((r) => this.toNumber(r.total_cost)), 1);
       return rows.map((r) => ({
         label: r.label,
@@ -311,6 +315,14 @@ createApp({
         rows = rows.filter((r) => this.toNumber(r.margin_pct) >= 20);
       }
       const { col, dir } = this.managerSort;
+      const marginAmount = (r) =>
+        this.toNumber(r.revenue_net) - this.toNumber(r.total_cost);
+      const statusRank = (r) => {
+        const m = this.toNumber(r.margin_pct);
+        if (m >= 20) return 2;
+        if (m >= 10) return 1;
+        return 0;
+      };
       rows.sort((a, b) => {
         if (col === "label") {
           const diff = String(a.label || "").localeCompare(
@@ -319,7 +331,14 @@ createApp({
           );
           return dir === "asc" ? diff : -diff;
         }
-        const diff = this.toNumber(a[col]) - this.toNumber(b[col]);
+        let diff;
+        if (col === "margin_amount") {
+          diff = marginAmount(a) - marginAmount(b);
+        } else if (col === "status") {
+          diff = statusRank(a) - statusRank(b);
+        } else {
+          diff = this.toNumber(a[col]) - this.toNumber(b[col]);
+        }
         return dir === "asc" ? diff : -diff;
       });
       return rows;
@@ -385,13 +404,45 @@ createApp({
       ];
     },
 
-    riskClients() {
-      return [...this.clients]
-        .filter((c) => this.toNumber(c.margin_pct) < 15)
-        .sort(
-          (a, b) => this.toNumber(a.margin_pct) - this.toNumber(b.margin_pct),
-        )
-        .slice(0, 10);
+    riskTableRows() {
+      const rows = [...this.clients].filter(
+        (c) => this.toNumber(c.margin_pct) < 15,
+      );
+      const { col, dir } = this.riskSort;
+      const priorityRank = (r) => {
+        const m = this.toNumber(r.margin_pct);
+        if (m < 0) return 2;
+        if (m < 5) return 1;
+        return 0;
+      };
+      rows.sort((a, b) => {
+        if (col === "label") {
+          const diff = String(a.label || "").localeCompare(
+            String(b.label || ""),
+            "pl",
+          );
+          return dir === "asc" ? diff : -diff;
+        }
+        let diff;
+        if (col === "priority") {
+          diff = priorityRank(a) - priorityRank(b);
+        } else {
+          diff = this.toNumber(a[col]) - this.toNumber(b[col]);
+        }
+        return dir === "asc" ? diff : -diff;
+      });
+      return rows;
+    },
+    riskTablePageCount() {
+      return Math.max(
+        1,
+        Math.ceil(this.riskTableRows.length / this.riskTablePageSize),
+      );
+    },
+    riskTablePageRows() {
+      const page = Math.min(this.riskTablePage, this.riskTablePageCount);
+      const start = (page - 1) * this.riskTablePageSize;
+      return this.riskTableRows.slice(start, start + this.riskTablePageSize);
     },
 
     selectedService() {
@@ -1337,7 +1388,22 @@ createApp({
           this.toNumber(meta.total_pages) || 1,
         );
       }
-      await this.renderPlot("exec-chart-utilization", figure);
+      // Tylko eksport PNG; zoom/pan/scroll/double-click zablokowane (drill-down klikiem zostaje).
+      if (figure && figure.layout) figure.layout.dragmode = false;
+      await this.renderPlot("exec-chart-utilization", figure, {
+        scrollZoom: false,
+        doubleClick: false,
+        modeBarButtonsToRemove: [
+          "zoom2d",
+          "pan2d",
+          "zoomIn2d",
+          "zoomOut2d",
+          "autoScale2d",
+          "resetScale2d",
+          "select2d",
+          "lasso2d",
+        ],
+      });
       const el = document.getElementById("exec-chart-utilization");
       if (!el || el.__utilizationClickBound || !el.on) return;
       el.on("plotly_click", (event) => {
@@ -1454,6 +1520,18 @@ createApp({
       if (this.managerSort.col !== col) return "↕";
       return this.managerSort.dir === "asc" ? "↑" : "↓";
     },
+    sortRiskBy(col) {
+      if (this.riskSort.col === col) {
+        this.riskSort.dir = this.riskSort.dir === "asc" ? "desc" : "asc";
+      } else {
+        this.riskSort = { col, dir: "desc" };
+      }
+      this.riskTablePage = 1;
+    },
+    riskSortIcon(col) {
+      if (this.riskSort.col !== col) return "↕";
+      return this.riskSort.dir === "asc" ? "↑" : "↓";
+    },
 
     async reloadTop10() {
       const fig = await this.fetchChart("/stacked-revenue-cost-top10", {
@@ -1561,11 +1639,14 @@ createApp({
             x: 0,
           },
           margin: { l: 90, r: 40, t: 20, b: 50 },
+          separators: ". ",
           xaxis: { automargin: true, ticklabelstandoff: 8 },
           yaxis: {
             title: { text: "PLN / rok", standoff: 20 },
             automargin: true,
             ticklabelstandoff: 8,
+            tickformat: ",.0f",
+            ticksuffix: " zł",
           },
         },
       };
@@ -1782,7 +1863,7 @@ createApp({
           <article class="card panel chart-panel operational-right-panel">
             <div class="chart-header-row">
               <div>
-                <h3>Billable / non-billable / backlog</h3>
+                <h3>Billable / non-billable</h3>
               </div>
               <div
                 :class="['chart-scope-pill', appliedScopeLabel.type === 'client' ? 'chart-scope-client' : 'chart-scope-all']"
@@ -1819,7 +1900,7 @@ createApp({
           </article>
 
           <article class="card panel">
-            <h3>Najbardziej kosztotwórcze usługi</h3>
+            <h3>Najbardziej kosztowne usługi</h3>
             <p class="panel-desc">Ranking usług według łącznych kosztów robocizny.<br /><br /></p>
             <div class="fake-bars">
               <div v-for="row in topServiceBars" :key="row.label" class="fake-bar-row">
@@ -2096,9 +2177,9 @@ createApp({
                   <th :class="['sortable', { 'active-sort': managerSort.col === 'label' }]" @click="sortManagerBy('label')">Klient <span class="sort-icon">{{ sortIcon('label') }}</span></th>
                   <th :class="['sortable', { 'active-sort': managerSort.col === 'revenue_net' }]" @click="sortManagerBy('revenue_net')">Przychód netto <span class="sort-icon">{{ sortIcon('revenue_net') }}</span></th>
                   <th :class="['sortable', { 'active-sort': managerSort.col === 'total_cost' }]" @click="sortManagerBy('total_cost')">Koszt <span class="sort-icon">{{ sortIcon('total_cost') }}</span></th>
-                  <th>Marża PLN</th>
+                  <th :class="['sortable', { 'active-sort': managerSort.col === 'margin_amount' }]" @click="sortManagerBy('margin_amount')">Marża PLN <span class="sort-icon">{{ sortIcon('margin_amount') }}</span></th>
                   <th :class="['sortable', { 'active-sort': managerSort.col === 'margin_pct' }]" @click="sortManagerBy('margin_pct')">Marża % <span class="sort-icon">{{ sortIcon('margin_pct') }}</span></th>
-                  <th>Status</th>
+                  <th :class="['sortable', { 'active-sort': managerSort.col === 'status' }]" @click="sortManagerBy('status')">Status <span class="sort-icon">{{ sortIcon('status') }}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -2232,32 +2313,6 @@ createApp({
           </article>
         </div>
 
-        <article class="card panel" v-if="riskClients.length">
-          <h3>Klienci wymagający uwagi - marża poniżej 15%</h3>
-          <p class="panel-desc">Lista klientów z potencjalnym ryzykiem rentowności.</p>
-          <div class="table-scroll">
-            <table class="data-table">
-              <thead>
-                <tr><th>#</th><th>Klient</th><th>Przychód netto</th><th>Koszt</th><th>Marża %</th><th>Priorytet</th></tr>
-              </thead>
-              <tbody>
-                <tr v-for="(row, idx) in riskClients" :key="row.key">
-                  <td class="col-rank">{{ idx + 1 }}</td>
-                  <td><strong>{{ row.label }}</strong></td>
-                  <td class="num-cell">{{ formatCurrency(row.revenue_net) }}</td>
-                  <td class="num-cell">{{ formatCurrency(row.total_cost) }}</td>
-                  <td><span :class="['badge', marginBadge(row.margin_pct)]">{{ formatPercent(row.margin_pct, 1) }}</span></td>
-                  <td>
-                    <span v-if="toNumber(row.margin_pct) < 0" class="priority-tag priority-critical">Krytyczny</span>
-                    <span v-else-if="toNumber(row.margin_pct) < 5" class="priority-tag priority-high">Wysoki</span>
-                    <span v-else class="priority-tag priority-medium">Średni</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </article>
-
         <article class="card panel chart-panel exec-chart-panel exec-chart-utilization-panel">
           <div class="chart-header-row">
             <div>
@@ -2323,6 +2378,47 @@ createApp({
             </div>
           </div>
           <div id="exec-chart-utilization" class="plotly-container exec-plot"></div>
+        </article>
+
+        <article class="card panel" v-if="riskTableRows.length">
+          <h3>Klienci wymagający uwagi - marża poniżej 15%</h3>
+          <p class="panel-desc">
+            Lista klientów z potencjalnym ryzykiem rentowności. Strona {{ riskTablePage }}/{{ riskTablePageCount }} —
+            <strong>{{ riskTablePageRows.length }}</strong> z {{ riskTableRows.length }} klientów.
+          </p>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th :class="['sortable', { 'active-sort': riskSort.col === 'label' }]" @click="sortRiskBy('label')">Klient <span class="sort-icon">{{ riskSortIcon('label') }}</span></th>
+                  <th :class="['sortable', { 'active-sort': riskSort.col === 'revenue_net' }]" @click="sortRiskBy('revenue_net')">Przychód netto <span class="sort-icon">{{ riskSortIcon('revenue_net') }}</span></th>
+                  <th :class="['sortable', { 'active-sort': riskSort.col === 'total_cost' }]" @click="sortRiskBy('total_cost')">Koszt <span class="sort-icon">{{ riskSortIcon('total_cost') }}</span></th>
+                  <th :class="['sortable', { 'active-sort': riskSort.col === 'margin_pct' }]" @click="sortRiskBy('margin_pct')">Marża % <span class="sort-icon">{{ riskSortIcon('margin_pct') }}</span></th>
+                  <th :class="['sortable', { 'active-sort': riskSort.col === 'priority' }]" @click="sortRiskBy('priority')">Priorytet <span class="sort-icon">{{ riskSortIcon('priority') }}</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(row, idx) in riskTablePageRows" :key="row.key">
+                  <td class="col-rank">{{ (riskTablePage - 1) * riskTablePageSize + idx + 1 }}</td>
+                  <td><strong>{{ row.label }}</strong></td>
+                  <td class="num-cell">{{ formatCurrency(row.revenue_net) }}</td>
+                  <td class="num-cell">{{ formatCurrency(row.total_cost) }}</td>
+                  <td><span :class="['badge', marginBadge(row.margin_pct)]">{{ formatPercent(row.margin_pct, 1) }}</span></td>
+                  <td>
+                    <span v-if="toNumber(row.margin_pct) < 0" class="priority-tag priority-critical">Krytyczny</span>
+                    <span v-else-if="toNumber(row.margin_pct) < 5" class="priority-tag priority-high">Wysoki</span>
+                    <span v-else class="priority-tag priority-medium">Średni</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="table-pagination" v-if="riskTablePageCount > 1">
+            <button type="button" class="pagination-btn" :disabled="riskTablePage <= 1" @click="riskTablePage--">‹ Poprzednia</button>
+            <span class="pagination-info">Strona {{ riskTablePage }} z {{ riskTablePageCount }}</span>
+            <button type="button" class="pagination-btn" :disabled="riskTablePage >= riskTablePageCount" @click="riskTablePage++">Następna ›</button>
+          </div>
         </article>
 
       </main>

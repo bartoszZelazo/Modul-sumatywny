@@ -224,6 +224,7 @@ GET  /admin/customers, /admin/services
 
 **Świadome uproszczenia / fake dane:**
 - Backlog (donut operacyjny) to **syntetyczne KPI** (`non_billable × 0.35`, nie z prawdziwych pomiarów). SLA usunięty.
+- **Klienci stratni** — w seedzie `crm_contracts` klienty o `id % 10 IN (4, 9)` dostają zaniżony `revenue_gross` (20–130 PLN/mies., poniżej kosztu pracy) → ujemny zysk → pomarańczowy słupek „Strata" na `stacked-revenue-cost-top10`. Reszta klientów dochodowa. Zmiana progu = `init.sql` (sekcja crm_contracts) + reseed `docker-compose down -v && up`.
 - `crm_contracts` to dane testowe, nie real CRM
 - Brak autentykacji / autoryzacji
 - Brak walidacji wejść poza `_resolve_customer_ids`
