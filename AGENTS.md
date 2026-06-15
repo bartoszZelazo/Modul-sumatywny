@@ -74,7 +74,7 @@ python -m http.server 8080                  # frontend z katalogu głównego (lu
 │       ├── db/session.py       # SQLAlchemy engine + get_db()
 │       └── api/routes/
 │           ├── health.py       # /api/v1/health
-│           ├── profitability.py# /api/v1/clients|services|processes|alerts
+│           ├── profitability.py# /api/v1/clients|services|alerts
 │           ├── calculator.py   # /api/v1/catalog, /api/v1/projection
 │           ├── charts.py       # /api/charts/* (NAJWAŻNIEJSZY — 1166 linii)
 │           └── admin.py        # /admin/* — CRUD na entry/customer/service/crm
@@ -115,7 +115,7 @@ Pełna lista w `backend/app/api/routes/`. Wszystkie `/api/charts/*` przyjmują:
 ```
 GET  /api/v1/health
 GET  /api/v1/health/db
-GET  /api/v1/clients|services|processes        # ProfitabilityResponse (KPI + tabela)
+GET  /api/v1/clients|services                  # ProfitabilityResponse (KPI + tabela)
 GET  /api/v1/alerts                            # marża < 15% itp.
 GET  /api/v1/catalog                           # lista usług dla predyktora
 POST /api/v1/projection                        # predykcja rentowności kontraktu
@@ -124,7 +124,6 @@ GET  /api/charts/waterfall-profitability       # PLOTLY JSON
 GET  /api/charts/stacked-utilization           # wykres struktury czasu per pracownik/usługa
                                                # ?branch= ?drill_user_id= ?sort_by= ?utilization_page=1..N
 GET  /api/charts/stacked-utilization-branches  # lista działów (JSON {branches:[...]})
-GET  /api/charts/inflation-simulation          # ?inflation_rate=&months= (UWAGA: nieużywany przez UI, patrz §9)
 GET  /api/charts/stacked-revenue-cost-top10    # ?top_n=3..100 (domyślnie 10); ?sort_by=profit_desc|profit_asc; 2 trace (Zysk=blue_dark / Strata=accent) z legendą, sort+head wg sort_by, hover = nazwa+ID; height=420
 GET  /api/charts/margin-variance               # ?top_n=3..100 (domyślnie 12); ?sort_by=revenue_desc|margin_desc|margin_asc|variance_desc (variance=planned_margin_pct−margin_pct); oś X = ID klienta, hover = nazwa+przychód netto (customdata 2D); height=420
 GET  /api/charts/dashboard-operational         # { left, right } — dwa figury osobno
@@ -134,7 +133,6 @@ GET  /api/charts/dashboard-executive           # split w JS (splitExecutiveDashb
                                                # ?heatmap_mode=departments|clients (domyślnie: departments)
                                                # ?heatmap_page=1..N (obie tryby; clients = 25 / strona, departments = 10 / strona)
                                                # scatter „Analiza rentowności usług": oś X = Koszty (labor_cost), Y = Przychód (revenue_net), wielkość bąbla = |Dochód| (profit), kolor = zysk; tooltip Usługa/Dział/Przychód/Zysk/Koszty/Liczba klientów; osie + separatory ustawiane w splitExecutiveDashboard (separators ". ", tickformat ",.0f", ticksuffix " PLN")
-GET  /api/charts/bullet-progress               # ?top_n=3..50 (domyślnie 8); UWAGA: brak kontenera w UI (loader fetchuje, renderPlot no-op)
 
 GET  /admin                                    # listy tabel administracyjnych
 GET/PUT /admin/entries, /admin/crm-contracts

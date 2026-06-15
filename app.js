@@ -1089,7 +1089,6 @@ createApp({
           id: "op-chart-waterfall",
           req: this.fetchChart("/waterfall-profitability"),
         },
-        { id: "op-chart-bullet", req: this.fetchChart("/bullet-progress") },
       ]);
       const waterfallEl = document.getElementById("op-chart-waterfall");
       if (

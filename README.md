@@ -47,7 +47,7 @@ Trzy widoki, bo różne role mają różne potrzeby:
 
 Projekt ma charakter **akademicki** (praca sumatywna). Dane są demonstracyjne: 6 klientów (ID 111111–188888), 18 miesięcy (01.2025–06.2026), przychody rosnące ~1,2% m/m.
 
-**Wyróżnik:** cała warstwa obliczeniowa (koszt, marża planowana vs rzeczywista, wodospad, predyktor rentowności umowy, symulacje) jest zaimplementowana od zera w pandas — bez gotowych narzędzi BI. Wykresy renderowane są server-side jako JSON Plotly, więc frontend pozostaje lekki i nie wymaga build pipeline.
+**Wyróżnik:** cała warstwa obliczeniowa (koszt, marża planowana vs rzeczywista, wodospad, predyktor rentowności umowy) jest zaimplementowana od zera w pandas — bez gotowych narzędzi BI. Wykresy renderowane są server-side jako JSON Plotly, więc frontend pozostaje lekki i nie wymaga build pipeline.
 
 ---
 
@@ -213,7 +213,7 @@ Próg alarmowy: marża **< 15%** → klient zagrożony. Próg dobry: **≥ 20%**
 
 Wykrywa model rozliczenia z nazwy usługi w cenniku, liczy bazowy koszt miesięczny wg stawki działu, a następnie projektuje rok po roku minimalną cenę utrzymującą docelową marżę oraz scenariusz indeksacji cen. Jeśli sugerowana cena spada poniżej wymaganej — sygnał do renegocjacji.
 
-> Pełny opis wszystkich formuł (wodospad, KPI gauge, backlog, symulacja inflacyjna, predyktor) znajduje się w **[`OBLICZENIA.md`](./OBLICZENIA.md)**.
+> Pełny opis wszystkich formuł (wodospad, KPI gauge, backlog, predyktor) znajduje się w **[`OBLICZENIA.md`](./OBLICZENIA.md)**.
 
 ### Architektura renderowania wykresów
 
@@ -238,7 +238,7 @@ Logika i wygląd wykresów żyją **w backendzie**. FastAPI buduje figurę Plotl
 │       ├── db/session.py       # SQLAlchemy engine + get_db()
 │       └── api/routes/
 │           ├── health.py         # /api/v1/health
-│           ├── profitability.py  # /api/v1/clients | services | processes | alerts
+│           ├── profitability.py  # /api/v1/clients | services | alerts
 │           ├── calculator.py     # /api/v1/catalog, /api/v1/projection
 │           ├── charts.py         # /api/charts/* — generowanie figur Plotly
 │           └── admin.py          # /admin/* — CRUD na danych
@@ -291,7 +291,6 @@ Aplikacja **nie wymaga zewnętrznych kluczy API** — wszystkie dane są lokalne
 - [ ] **Walidacja wejść** — rozszerzyć poza `_resolve_customer_ids`.
 - [ ] **Integracja z realnym CRM** — zamiast danych testowych w `crm_contracts`.
 - [ ] **Eksport raportów** — PDF / Excel z bieżącego widoku.
-- [ ] **Reaktywacja symulacji inflacyjnej** — endpoint istnieje, brak podpięcia w UI.
 - [ ] **Testy automatyczne** — projekt nie ma jeszcze suite testowej.
 - [ ] **Realny backlog** — obecnie szacowany syntetycznie (`non_billable × 0,35`).
 

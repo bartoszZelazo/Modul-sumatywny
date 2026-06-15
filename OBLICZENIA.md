@@ -105,27 +105,6 @@ Szacunek zaległości: 35% godzin niedolliczalnych traktowane jako potencjalny b
 
 ---
 
-## Symulacja inflacyjna
-
-> ⚠️ **Nieaktywne w UI** — wykres usunięty z widoku managerskiego (zastąpiony predyktorem). Endpoint `/api/charts/inflation-simulation` nadal istnieje w backendzie, ale frontend go nie wywołuje.
-
-Punkt wyjścia: aktualne sumy z wybranego okresu.
-
-```
-monthly_cost[0]    = Σ labor_cost (bazowy)
-monthly_revenue[0] = Σ revenue_net (stały — ceny nie zmieniane)
-
-cost[n]    = monthly_cost[0] × (1 + inflation_rate)^n
-revenue[n] = monthly_revenue[0]                         (niezmieniony)
-margin[n]  = revenue[n] − cost[n]
-```
-
-- `inflation_rate` — inflacja kosztów m/m (suwak 0–5%)
-- `n` — numer miesiąca od teraz (oś X)
-- Wykres pokazuje moment, gdy rosnący koszt przecina stały przychód
-
----
-
 ## Predykcja rentowności nowej umowy
 
 ### 1. Stawka wewnętrzna działu

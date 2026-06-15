@@ -219,26 +219,6 @@ def profitability_by_services(
     return ProfitabilityResponse(items=items, total_items=total_items, has_revenue_data=True)
 
 
-@router.get("/processes", response_model=ProfitabilityResponse)
-def profitability_by_processes(
-    start_date: date | None = None,
-    end_date: date | None = None,
-    limit: int = Query(default=100, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
-    db: Session = Depends(get_db),
-) -> ProfitabilityResponse:
-    items, total_items = _query_aggregates(
-        db=db,
-        group_id_expr="czynnosc_id",
-        group_label_expr="COALESCE(czynnosc_nazwa, czynnosc_id)",
-        start_date=start_date,
-        end_date=end_date,
-        limit=limit,
-        offset=offset,
-    )
-    return ProfitabilityResponse(items=items, total_items=total_items, has_revenue_data=True)
-
-
 @router.get("/alerts", response_model=AlertsResponse)
 def profitability_alerts(
     start_date: date | None = None,
