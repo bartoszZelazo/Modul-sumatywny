@@ -260,7 +260,7 @@ CROSS JOIN LATERAL (
     LIMIT 1
 ) b;
 
--- Klienci zgodni ze schematem entry/customer
+-- Klienci
 INSERT INTO customer (id, name)
 SELECT
     gs,
@@ -285,7 +285,7 @@ INSERT INTO service (id, parent_id, name) VALUES
     (8, 7, 'Testy e2e'),
     (9, 7, 'Eksport dokumentów');
 
--- Uzytkownicy zgodni ze schema.sql na bazie t_prac
+-- Uzytkownicy na bazie t_prac
 INSERT INTO "user" (
     id,
     name,
@@ -313,7 +313,7 @@ SELECT
     NULL::timestamp AS ban_expires
 FROM t_prac tp;
 
--- Syntheticzne wpisy entry zgodne ze schema.sql
+-- Syntetyczne wpisy entry
 WITH customer_ranges AS (
     SELECT
         id AS customer_id,

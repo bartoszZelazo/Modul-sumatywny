@@ -1,3 +1,5 @@
+"""Konfiguracja z env/.env (pydantic-settings). Singleton `settings` używany w całej apce."""
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 

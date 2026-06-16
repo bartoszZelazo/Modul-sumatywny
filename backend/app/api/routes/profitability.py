@@ -1,3 +1,9 @@
+"""Tabelaryczna rentowność (dane, nie wykresy): agregaty per klient/usługa + alerty.
+
+Koszt pracy = godziny * (stawka_miesięczna / 160). Marża liczona względem przychodu netto.
+Endpointy /clients i /services współdzielą _query_aggregates (różnią się tylko grupowaniem).
+"""
+
 from datetime import date
 from decimal import Decimal
 
@@ -52,6 +58,10 @@ def _query_aggregates(
     limit: int,
     offset: int,
 ) -> tuple[list[ProfitabilityRow], int]:
+    """Agreguje koszt + przychód wg podanego wyrażenia grupowania, sortuje wg marży, paginuje.
+
+    group_id_expr/group_label_expr wstrzykiwane do SQL — wywoływane tylko z literałów (clients/services).
+    """
     cost_sql = f"""
         WITH normalized AS (
             SELECT
@@ -187,6 +197,7 @@ def profitability_by_clients(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ) -> ProfitabilityResponse:
+    """Rentowność pogrupowana per klient (paginacja limit/offset)."""
     items, total_items = _query_aggregates(
         db=db,
         group_id_expr="customer_id::text",
@@ -207,6 +218,7 @@ def profitability_by_services(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ) -> ProfitabilityResponse:
+    """Rentowność pogrupowana per usługa (czynność)."""
     items, total_items = _query_aggregates(
         db=db,
         group_id_expr="czynnosc_id",
@@ -229,6 +241,7 @@ def profitability_alerts(
     discount_threshold: Decimal = Query(default=Decimal("10"), ge=Decimal("0")),
     db: Session = Depends(get_db),
 ) -> AlertsResponse:
+    """Alerty przekroczeń progów: koszt całkowity, koszt godzinowy, marża minimalna, rabat."""
     sql = """
         WITH normalized AS (
             SELECT

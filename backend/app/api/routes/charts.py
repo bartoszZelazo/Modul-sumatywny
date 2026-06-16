@@ -1,3 +1,11 @@
+"""Endpointy wykresów — każdy zwraca gotowy figure Plotly jako JSON (data + layout).
+
+Wykresy budowane po stronie serwera (pandas + plotly), frontend tylko renderuje przez
+Plotly.react. Wspólne źródła danych: _labor_dataframe / _revenue_dataframe / _client_financials.
+Dashboardy zwracają combo-figure z subplotami, rozbijane na froncie (split*Dashboard).
+BRAND_COLORS to paleta marki używana spójnie we wszystkich wykresach.
+"""
+
 from datetime import date
 
 import pandas as pd
@@ -28,6 +36,7 @@ BRAND_COLORS = {
 def _resolve_customer_ids(
     customer_id: int | None = None, customer_ids: str | None = None
 ) -> list[int] | None:
+    """Scala query-paramy customer_id (pojedynczy) i customer_ids (CSV) w listę intów."""
     if customer_id is not None:
         return [customer_id]
     if not customer_ids:
@@ -49,6 +58,11 @@ def _labor_dataframe(
     customer_ids: list[int] | None = None,
     branch: str | None = None,
 ) -> pd.DataFrame:
+    """Wpisy czasu pracy z kosztem: labor_cost = hours * (stawka_miesięczna / 160).
+
+    Jeden wiersz = jeden entry. Wzbogacony o drzewo usług, dział i pracownika.
+    Filtry (daty, klienci, dział) aplikowane po stronie pandas.
+    """
     labor_sql = text(
         """
         WITH service_tree AS (
@@ -111,6 +125,7 @@ def _revenue_dataframe(
     end_date: date | None = None,
     customer_ids: list[int] | None = None,
 ) -> pd.DataFrame:
+    """Przychód z crm_contracts: revenue_net = revenue_gross * (1 - discount_pct/100)."""
     revenue_sql = text(
         """
         SELECT
@@ -152,6 +167,7 @@ def waterfall_profitability(
     end_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> Response:
+    """Wodospad rentowności: skumulowany wkład klientów w marżę (zysk/strata po kolei)."""
     scope_customer_ids = _resolve_customer_ids(customer_id, customer_ids)
     labor_df = _labor_dataframe(db, start_date, end_date, scope_customer_ids)
     if labor_df.empty:
@@ -279,6 +295,10 @@ def _stacked_utilization_figure(
     sort_by: str = "hours_desc",
     utilization_page: int = 1,
 ) -> go.Figure:
+    """Słupki skumulowane struktury czasu: pracownik → klient (lub drill-down per pracownik).
+
+    sort_by steruje porządkiem, utilization_page paginuje pracowników (10 na stronę).
+    """
     palette = px.colors.qualitative.Plotly
 
     if drill_user_id is None:
@@ -560,6 +580,7 @@ def stacked_utilization(
     utilization_page: int = Query(default=1, ge=1),
     db: Session = Depends(get_db),
 ) -> Response:
+    """Endpoint wykresu struktury czasu — opakowuje _stacked_utilization_figure."""
     labor_df = _labor_dataframe(
         db,
         start_date,
@@ -587,6 +608,7 @@ def stacked_utilization_branches(
     end_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
+    """Lista działów (gałęzi) do filtra drill-down wykresu wykorzystania."""
     labor_df = _labor_dataframe(
         db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids)
     )
@@ -608,6 +630,11 @@ def _client_financials(
     end_date: date | None = None,
     customer_ids: list[int] | None = None,
 ) -> pd.DataFrame:
+    """Rentowność per klient: łączy koszt pracy z przychodem.
+
+    margin_amount = revenue_net - total_cost; margin_pct liczona względem netto,
+    planned_margin_pct względem brutto. Zero gdy brak przychodu (uniknięcie /0).
+    """
     labor_df = _labor_dataframe(db, start_date, end_date, customer_ids)
     revenue_df = _revenue_dataframe(db, start_date, end_date, customer_ids)
     if labor_df.empty or revenue_df.empty:
@@ -664,6 +691,7 @@ def stacked_revenue_cost_top10(
     sort_by: str = Query(default="profit_desc"),
     db: Session = Depends(get_db),
 ) -> Response:
+    """Top-N klientów wg zysku: słupek niebieski = zysk, pomarańczowy = strata (revenue_net - koszt)."""
     merged = _client_financials(
         db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids)
     )
@@ -744,6 +772,7 @@ def margin_variance(
     sort_by: str = Query(default="revenue_desc"),
     db: Session = Depends(get_db),
 ) -> Response:
+    """Odchylenie marży: plan (wg brutto) vs rzeczywista (wg netto) per klient."""
     merged = _client_financials(
         db, start_date, end_date, _resolve_customer_ids(customer_id, customer_ids)
     )
@@ -821,6 +850,7 @@ def dashboard_operational(
     margin_threshold: float = Query(default=20.0, ge=0, le=100),
     db: Session = Depends(get_db),
 ) -> Response:
+    """Dashboard operacyjny: gauge'y KPI (klienci powyżej progu marży, koszt, godziny)."""
     scope_ids = _resolve_customer_ids(customer_id, customer_ids)
     labor_df = _labor_dataframe(db, start_date, end_date, scope_ids)
     if labor_df.empty:
@@ -974,6 +1004,10 @@ def dashboard_manager(
     end_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> Response:
+    """Dashboard managerski (combo-figure): trend marży + scatter efektywności zespołu.
+
+    Rozbijany na froncie przez splitManagerDashboard na dwa osobne wykresy.
+    """
     scope_customer_ids = _resolve_customer_ids(customer_id, customer_ids)
     labor_df = _labor_dataframe(db, start_date, end_date, scope_customer_ids)
     revenue_df = _revenue_dataframe(db, start_date, end_date, scope_customer_ids)
@@ -1228,6 +1262,11 @@ def dashboard_executive(
     heatmap_page: int = Query(default=1, ge=1),
     db: Session = Depends(get_db),
 ) -> Response:
+    """Dashboard zarządczy (combo-figure): heatmapa rentowności + scatter przychód vs koszt.
+
+    heatmap_mode: 'departments' lub klienci (paginowani przez heatmap_page).
+    Rozbijany na froncie przez splitExecutiveDashboard.
+    """
     scope_customer_ids = _resolve_customer_ids(customer_id, customer_ids)
     labor_df = _labor_dataframe(db, start_date, end_date, scope_customer_ids)
     revenue_df = _revenue_dataframe(db, start_date, end_date, scope_customer_ids)
@@ -1298,7 +1337,7 @@ def dashboard_executive(
             .reset_index()
         )
 
-        # has_data: NaN po reindex = brak danych (PRZED fillna)
+        # has_data: NaN po reindex = brak danych
         has_data_pivot = labor_monthly.pivot(
             index="dzial", columns="month", values="profit"
         ).notna()
@@ -1338,7 +1377,7 @@ def dashboard_executive(
             .join(revenue_monthly.set_index(["customer_id", "month"]), how="outer")
             .reindex(full_index)
         )
-        # has_data: True gdzie przynajmniej jedna kolumna nie jest NaN (PRZED fillna)
+        # has_data: True gdzie przynajmniej jedna kolumna nie jest NaN 
         has_data_pivot = (
             heatmap_df.notna().any(axis=1).unstack(level="month").fillna(False)
         )

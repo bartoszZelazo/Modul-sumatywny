@@ -1,3 +1,8 @@
+"""Panel administracyjny (prefiks /admin): serwuje admin_panel.html + CRUD na danych.
+
+Edycja wpisów czasu (entry), klientów, usług i kontraktów CRM. Bez auth — narzędzie demo/dev.
+"""
+
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -80,6 +85,7 @@ class ServiceRow(BaseModel):
 
 @router.get("")
 def admin_panel() -> FileResponse:
+    """Serwuje statyczny HTML panelu admina."""
     return FileResponse(PANEL_PATH)
 
 
@@ -124,6 +130,7 @@ def list_entries(
 
 @router.put("/entries/{row_ref}")
 def update_entry(row_ref: str, payload: EntryUpdate, db: Session = Depends(get_db)) -> dict[str, str]:
+    """Aktualizuje wpis czasu pracy (entry) wskazany przez row_ref."""
     result = db.execute(
         text(
             """
@@ -249,6 +256,7 @@ def list_crm_contracts(
 
 @router.put("/crm-contracts/{contract_id}")
 def update_crm_contract(contract_id: int, payload: CrmContractUpdate, db: Session = Depends(get_db)) -> dict[str, str]:
+    """Aktualizuje kontrakt CRM (przychód brutto + rabat) — wpływa na marżę w wykresach."""
     result = db.execute(
         text(
             """

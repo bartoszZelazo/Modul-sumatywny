@@ -1,3 +1,9 @@
+"""Kalkulator predykcji rentowności nowej umowy.
+
+/catalog: usługi z cennika + sugerowany koszt jednostkowy (wg modelu rozliczeń i stawki działu).
+/projection: wieloletnia prognoza kosztu, wymaganego i sugerowanego przychodu dla zadanej marży.
+"""
+
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -54,6 +60,7 @@ class ProjectionResponse(BaseModel):
 
 
 def _billing_model(raw_value: str | None) -> str:
+    """Mapuje opis usługi z cennika na model rozliczeń: fixed/hourly/unit/subscription/mixed."""
     value = (raw_value or "").lower()
     if "kwota ustalona" in value:
         return "fixed"
@@ -67,6 +74,7 @@ def _billing_model(raw_value: str | None) -> str:
 
 
 def _department_rate(db: Session, department: str | None) -> Decimal:
+    """Średnia stawka godzinowa działu (stawka/160). Brak działu/dopasowania → średnia globalna."""
     if not department:
         row = db.execute(text("SELECT COALESCE(AVG(stawka / 160.0), 0)::numeric AS rate FROM t_prac")).mappings().first()
         return row["rate"] if row else Decimal("0")
@@ -91,6 +99,7 @@ def _department_rate(db: Session, department: str | None) -> Decimal:
 
 @router.get("/catalog", response_model=CatalogResponse)
 def get_catalog(db: Session = Depends(get_db)) -> CatalogResponse:
+    """Katalog usług do kalkulatora: model rozliczeń + sugerowany koszt jednostkowy per usługa."""
     rows = db.execute(
         text(
             """
@@ -134,6 +143,10 @@ def get_catalog(db: Session = Depends(get_db)) -> CatalogResponse:
 
 @router.post("/projection", response_model=ProjectionResponse)
 def project_contract(payload: ProjectionRequest, db: Session = Depends(get_db)) -> ProjectionResponse:
+    """Prognoza N lat: koszt rośnie o annual_cost_growth, przychód dzielony przez (1 - target_margin).
+
+    required_revenue gwarantuje docelową marżę; suggested uwzględnia też wzrost cen rynkowych.
+    """
     row = db.execute(
         text(
             """

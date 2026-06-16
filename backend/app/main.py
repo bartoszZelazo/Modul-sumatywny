@@ -1,3 +1,9 @@
+"""Punkt wejścia aplikacji FastAPI — montuje routery i CORS.
+
+Prefiksy: /api/v1 (health, profitability, calculator), /api/charts (Plotly JSON),
+/admin (panel + edycja danych). Frontend to statyczny index.html + app.js (Vue CDN).
+"""
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 

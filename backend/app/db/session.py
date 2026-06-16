@@ -10,6 +10,7 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 def get_db() -> Generator[Session, None, None]:
+    """Zależność FastAPI: sesja DB na request, zamykana w finally."""
     db = SessionLocal()
     try:
         yield db

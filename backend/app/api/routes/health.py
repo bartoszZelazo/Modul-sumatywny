@@ -1,3 +1,5 @@
+"""Liveness/readiness: /health (proces żyje) i /health/db (połączenie z bazą)."""
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session

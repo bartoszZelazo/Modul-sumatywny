@@ -727,6 +727,7 @@ createApp({
         ...extraConfig,
       });
     },
+    // Config Plotly bez przybliżania/zaznaczania — wykres tylko do odczytu (eksport PNG zostaje).
     _frozenConfig() {
       return {
         modeBarButtonsToRemove: [
@@ -741,6 +742,9 @@ createApp({
         ],
       };
     },
+    // Backend zwraca jeden combo-figure (subploty xaxis/xaxis2). Rozbijamy go na dwa
+    // niezależne wykresy (trend + efektywność zespołu) renderowane w osobnych kontenerach.
+    // Kotwice osi normalizowane, scatter zespołu dostaje ręczny padded range (autorange gubił punkty na brzegu).
     splitManagerDashboard(figure) {
       const parsed = typeof figure === "string" ? JSON.parse(figure) : figure;
       const rawLayout = parsed?.layout || {};
@@ -827,6 +831,8 @@ createApp({
         team: { data: teamTrace ? [teamTrace] : [], layout: teamLayout },
       };
     },
+    // Jak splitManagerDashboard, ale dla widoku zarządczego: rozbija combo-figure na
+    // heatmapę i scatter (przychód vs koszt). Zwraca też pageMeta do paginacji klientów.
     splitExecutiveDashboard(figure) {
       const parsed = typeof figure === "string" ? JSON.parse(figure) : figure;
       const rawLayout = parsed?.layout || {};
@@ -1651,7 +1657,6 @@ createApp({
           },
         },
       };
-      // billing label moved to header button; no chart annotation here
       await this.renderPlot("mgr-chart-projection", fig);
     },
   },
