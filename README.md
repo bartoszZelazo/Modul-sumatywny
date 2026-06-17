@@ -1,6 +1,6 @@
 # Moduł Rentowności
 
-> **Analityka rentowności klientów i usług dla firmy usługowej — od surowych timesheetów do gotowych wykresów zarządczych.**
+> **Analityka rentowności klientów i usług dla firmy usługowej - od surowych timesheetów do gotowych wykresów zarządczych.**
 
 Webaplikacja, która łączy koszt pracy (timesheety) z przychodem (kontrakty CRM) i pokazuje rentowność w trzech perspektywach: **operacyjnej**, **managerskiej** i **zarządczej**. Wszystkie wizualizacje generowane są server-side jako figury Plotly i renderowane w przeglądarce bez kroku build.
 
@@ -35,7 +35,7 @@ Webaplikacja, która łączy koszt pracy (timesheety) z przychodem (kontrakty CR
 
 **Moduł Rentowności** odpowiada na jedno pytanie biznesowe: *które usługi i którzy klienci faktycznie zarabiają, a którzy generują stratę?*
 
-W firmie usługowej koszt powstaje z godzin pracy (timesheety × stawka pracownika), a przychód z osobnego źródła — kontraktów CRM. Te dane zwykle żyją w różnych systemach i nikt ich nie zestawia. Aplikacja łączy je po kliencie i okresie, liczy koszt robocizny, marżę rzeczywistą i planowaną, a wynik prezentuje w formie wykresów dopasowanych do roli odbiorcy.
+W firmie usługowej koszt powstaje z godzin pracy (timesheety × stawka pracownika), a przychód z osobnego źródła - kontraktów CRM. Te dane zwykle żyją w różnych systemach i nikt ich nie zestawia. Aplikacja łączy je po kliencie i okresie, liczy koszt robocizny, marżę rzeczywistą i planowaną, a wynik prezentuje w formie wykresów dopasowanych do roli odbiorcy.
 
 Trzy widoki, bo różne role mają różne potrzeby:
 
@@ -47,23 +47,23 @@ Trzy widoki, bo różne role mają różne potrzeby:
 
 Projekt ma charakter **akademicki** (praca sumatywna). Dane są demonstracyjne: 6 klientów (ID 111111–188888), 18 miesięcy (01.2025–06.2026), przychody rosnące ~1,2% m/m.
 
-**Wyróżnik:** cała warstwa obliczeniowa (koszt, marża planowana vs rzeczywista, wodospad, predyktor rentowności umowy) jest zaimplementowana od zera w pandas — bez gotowych narzędzi BI. Wykresy renderowane są server-side jako JSON Plotly, więc frontend pozostaje lekki i nie wymaga build pipeline.
+**Wyróżnik:** cała warstwa obliczeniowa (koszt, marża planowana vs rzeczywista, wodospad, predyktor rentowności umowy) jest zaimplementowana od zera w pandas - bez gotowych narzędzi BI. Wykresy renderowane są server-side jako JSON Plotly, więc frontend pozostaje lekki i nie wymaga build pipeline.
 
 ---
 
 ## Funkcje
 
 - **Trzy widoki dashboardu** (operacyjny / managerski / zarządczy) z osobnymi zestawami wykresów, przełączane bez przeładowania strony.
-- **Globalne filtry** — zakres dat oraz multi-select klientów z chipsami aktywnych filtrów. Brak filtra = agregat całego portfela.
-- **Wykres wodospadowy rentowności** — pokazuje, jak przychód netto spływa przez koszty poszczególnych działów do marży brutto. Agreguje po dowolnej liczbie wybranych klientów.
-- **KPI rentowności operacyjnej** — trzy wskaźniki liczone z prawdziwych danych: koszt/przychód %, % klientów spełniających próg marży (regulowany w UI), średni rabat.
-- **Predyktor rentowności nowej umowy** — projekcja kosztu i sugerowanej ceny rok po roku, z automatycznym wykrywaniem modelu rozliczenia (godzinowy / ryczałt / jednostkowy / abonament). Wybór usługi przez rozwijane drzewo katalogu, przeliczanie automatyczne (debounce).
+- **Globalne filtry** - zakres dat oraz multi-select klientów z chipsami aktywnych filtrów. Brak filtra = agregat całego portfela.
+- **Wykres wodospadowy rentowności** - pokazuje, jak przychód netto spływa przez koszty poszczególnych działów do marży brutto. Agreguje po dowolnej liczbie wybranych klientów.
+- **KPI rentowności operacyjnej** - trzy wskaźniki liczone z prawdziwych danych: koszt/przychód %, % klientów spełniających próg marży (regulowany w UI), średni rabat.
+- **Predyktor rentowności nowej umowy** - projekcja kosztu i sugerowanej ceny rok po roku, z automatycznym wykrywaniem modelu rozliczenia (godzinowy / ryczałt / jednostkowy / abonament). Wybór usługi przez rozwijane drzewo katalogu, przeliczanie automatyczne (debounce).
 - **Trend marży** z rozszerzonym tooltipem (przychód, koszt, top klient i dział miesiąca) oraz polskimi nazwami miesięcy.
-- **Struktura czasu pracownik → klient** — 9 opcji sortowania (m.in. po godzinach, koszcie, liczbie klientów, alfabetycznie z obsługą polskich znaków).
+- **Struktura czasu pracownik → klient** - 9 opcji sortowania (m.in. po godzinach, koszcie, liczbie klientów, alfabetycznie z obsługą polskich znaków).
 - **Heatmapa portfela** w trybie klientów lub działów, z oznaczeniem brakujących danych.
 - **Regulowany TOP N** (5–50) i selektory sortowania dla wykresów managerskich.
 - **Paginowane, sortowalne tabele** klientów z wyszukiwarką i filtrem statusu marży.
-- **Panel administracyjny** — inline edycja timesheetów i kontraktów CRM.
+- **Panel administracyjny** - inline edycja timesheetów i kontraktów CRM.
 
 ---
 
@@ -74,9 +74,9 @@ Projekt ma charakter **akademicki** (praca sumatywna). Dane są demonstracyjne: 
 | Baza danych | **PostgreSQL 17** (Docker) | Relacyjny model timesheetów i kontraktów, typ `INTERVAL` dla czasu pracy, rozszerzenie `unaccent`. |
 | Backend | **Python 3.12 · FastAPI** | Szybkie API z auto-dokumentacją OpenAPI; async i walidacja przez Pydantic. |
 | ORM / dostęp do danych | **SQLAlchemy** | Bezpieczne zapytania i sesje DB. |
-| Obliczenia | **pandas** | Cała logika kosztów i marż jako operacje na DataFrame'ach — czytelne i testowalne. |
-| Wykresy (backend) | **Plotly (Python)** | Figury budowane server-side i zwracane jako JSON — jedno źródło prawdy dla wizualizacji. |
-| Frontend | **Vue 3 (CDN, bez buildu)** | Reaktywny UI bez toolchainu — `F5` wystarczy, zero kroku kompilacji. |
+| Obliczenia | **pandas** | Cała logika kosztów i marż jako operacje na DataFrame'ach - czytelne i testowalne. |
+| Wykresy (backend) | **Plotly (Python)** | Figury budowane server-side i zwracane jako JSON - jedno źródło prawdy dla wizualizacji. |
+| Frontend | **Vue 3 (CDN, bez buildu)** | Reaktywny UI bez toolchainu - `F5` wystarczy, zero kroku kompilacji. |
 | Wykresy (frontend) | **Plotly.js 2.35.2** | Renderuje gotowe figury z backendu; lokalizacja PL z `plotly-locale-pl`. |
 | Style | **vanilla CSS** | Jeden segmentowany arkusz, klasy w konwencji kebab-case / BEM-ish. |
 | Uruchomienie | **Docker Compose + Python HTTP server** | DB i backend w kontenerach, frontend serwowany statycznie. |
@@ -87,8 +87,8 @@ Projekt ma charakter **akademicki** (praca sumatywna). Dane są demonstracyjne: 
 
 Przed uruchomieniem upewnij się, że masz zainstalowane:
 
-- **Docker** + **Docker Compose** — uruchamiają bazę i backend.
-- **Statyczny serwer plików** dla frontendu — np. rozszerzenie *Live Server* w VS Code (port 5500) albo `python -m http.server`.
+- **Docker** + **Docker Compose** - uruchamiają bazę i backend.
+- **Statyczny serwer plików** dla frontendu - np. rozszerzenie *Live Server* w VS Code (port 5500) albo `python -m http.server`.
 - Wolne porty: **8000** (PostgreSQL), **8001** (backend API), **5500** lub **8080** (frontend).
 
 ---
@@ -113,7 +113,7 @@ Startuje PostgreSQL (z seedem z `init.sql` + CSV) oraz backend FastAPI na porcie
 
 ### 3. Uruchom frontend
 
-Frontend to statyczne pliki (`index.html` + `app.js`) — wystarczy dowolny serwer plików z katalogu głównego projektu:
+Frontend to statyczne pliki (`index.html` + `app.js`) - wystarczy dowolny serwer plików z katalogu głównego projektu:
 
 ```bash
 # Opcja A: Python
@@ -134,14 +134,14 @@ python -m http.server 8080
 
 ### Po zmianach w backendzie
 
-Backend w kontenerze **nie ma volume mountu** — kod jest wbudowany w obraz. Po edycji plików `backend/app/**.py` przebuduj obraz:
+Backend w kontenerze **nie ma volume mountu** - kod jest wbudowany w obraz. Po edycji plików `backend/app/**.py` przebuduj obraz:
 
 ```bash
 cd database
 docker-compose up --build
 ```
 
-> ⚠️ Sam restart kontenera **nie wystarczy** — bez `--build` uruchomisz stary kod.
+> ⚠️ Sam restart kontenera **nie wystarczy** - bez `--build` uruchomisz stary kod.
 
 ### Reset danych demo
 
@@ -157,15 +157,15 @@ docker-compose up --build
 
 ## Sposób użycia
 
-1. **Wybierz widok** — przełącznik Operacyjny / Managerski / Zarządczy u góry.
-2. **Filtruj** — ustaw zakres dat i/lub wybierz klientów w multi-selekcie. Aktywne filtry pojawią się jako chipsy; wykresy odświeżą się automatycznie.
-3. **Analizuj** — najedź na wykresy, by zobaczyć rozszerzone tooltipy (przychód, koszt, marża, top klient/dział).
-4. **Predyktor (widok managerski)** — wybierz usługę z drzewa katalogu, ustaw parametry umowy (liczba osób, godziny, docelowa marża, wzrost kosztów/cen). Projekcja przeliczy się automatycznie.
-5. **Tabele** — sortuj kolumny, wyszukuj klientów, filtruj po statusie marży, przeglądaj strony.
+1. **Wybierz widok** - przełącznik Operacyjny / Managerski / Zarządczy u góry.
+2. **Filtruj** - ustaw zakres dat i/lub wybierz klientów w multi-selekcie. Aktywne filtry pojawią się jako chipsy; wykresy odświeżą się automatycznie.
+3. **Analizuj** - najedź na wykresy, by zobaczyć rozszerzone tooltipy (przychód, koszt, marża, top klient/dział).
+4. **Predyktor (widok managerski)** - wybierz usługę z drzewa katalogu, ustaw parametry umowy (liczba osób, godziny, docelowa marża, wzrost kosztów/cen). Projekcja przeliczy się automatycznie.
+5. **Tabele** - sortuj kolumny, wyszukuj klientów, filtruj po statusie marży, przeglądaj strony.
 
 ### Przykłady wywołań API
 
-API jest samodzielne — można odpytywać je niezależnie od frontendu.
+API jest samodzielne - można odpytywać je niezależnie od frontendu.
 
 ```bash
 # Health check
@@ -181,8 +181,8 @@ curl "http://localhost:8001/api/charts/waterfall-profitability?customer_ids=1111
 > Pełny opis parametrów i schematów (m.in. `POST /api/v1/projection`) znajdziesz w interaktywnej dokumentacji Swagger pod <http://localhost:8001/docs>.
 
 Endpointy dzielą się na dwie grupy:
-- `/api/v1/*` — zwracają **dane** (JSON),
-- `/api/charts/*` — zwracają **figurę Plotly JSON** gotową do `Plotly.newPlot(id, fig.data, fig.layout)`.
+- `/api/v1/*` - zwracają **dane** (JSON),
+- `/api/charts/*` - zwracają **figurę Plotly JSON** gotową do `Plotly.newPlot(id, fig.data, fig.layout)`.
 
 Wszystkie `/api/charts/*` przyjmują opcjonalne parametry `start_date`, `end_date` oraz `customer_id` (jeden klient) lub `customer_ids` (lista po przecinku).
 
@@ -199,7 +199,7 @@ labor_cost  = czas_zadania_h × (stawka / 160)        # koszt z timesheetów; 16
 revenue_net = revenue_gross × (1 − discount_pct/100)  # przychód z kontraktów CRM, po rabacie
 ```
 
-### Marża — rzeczywista vs planowana
+### Marża - rzeczywista vs planowana
 
 ```
 margin_amount  = revenue_net − total_cost
@@ -211,7 +211,7 @@ Próg alarmowy: marża **< 15%** → klient zagrożony. Próg dobry: **≥ 20%**
 
 ### Predyktor rentowności umowy
 
-Wykrywa model rozliczenia z nazwy usługi w cenniku, liczy bazowy koszt miesięczny wg stawki działu, a następnie projektuje rok po roku minimalną cenę utrzymującą docelową marżę oraz scenariusz indeksacji cen. Jeśli sugerowana cena spada poniżej wymaganej — sygnał do renegocjacji.
+Wykrywa model rozliczenia z nazwy usługi w cenniku, liczy bazowy koszt miesięczny wg stawki działu, a następnie projektuje rok po roku minimalną cenę utrzymującą docelową marżę oraz scenariusz indeksacji cen. Jeśli sugerowana cena spada poniżej wymaganej - sygnał do renegocjacji.
 
 > Pełny opis wszystkich formuł (wodospad, KPI gauge, backlog, predyktor) znajduje się w **[`OBLICZENIA.md`](./OBLICZENIA.md)**.
 
@@ -230,7 +230,7 @@ Logika i wygląd wykresów żyją **w backendzie**. FastAPI buduje figurę Plotl
 ├── styles.css                  # wszystkie style
 ├── OBLICZENIA.md               # ściąga z formuł obliczeniowych
 ├── backend/
-│   ├── Dockerfile              # python:3.12-slim (kod wbudowany w obraz — bez volume mount)
+│   ├── Dockerfile              # python:3.12-slim (kod wbudowany w obraz - bez volume mount)
 │   ├── requirements.txt
 │   └── app/
 │       ├── main.py             # aplikacja FastAPI, montaż routerów
@@ -240,8 +240,8 @@ Logika i wygląd wykresów żyją **w backendzie**. FastAPI buduje figurę Plotl
 │           ├── health.py         # /api/v1/health
 │           ├── profitability.py  # /api/v1/clients | services | alerts
 │           ├── calculator.py     # /api/v1/catalog, /api/v1/projection
-│           ├── charts.py         # /api/charts/* — generowanie figur Plotly
-│           └── admin.py          # /admin/* — CRUD na danych
+│           ├── charts.py         # /api/charts/* - generowanie figur Plotly
+│           └── admin.py          # /admin/* - CRUD na danych
 └── database/
     ├── docker-compose.yml      # usługi: db + backend
     ├── init.sql                # schemat + seed (CREATE EXTENSION unaccent)
@@ -279,7 +279,7 @@ Konfiguracja backendu odbywa się przez zmienne środowiskowe (Pydantic Settings
 | `8001` | Backend API |
 | `8080` / `5500` | Frontend (statyczny serwer / Live Server) |
 
-Aplikacja **nie wymaga zewnętrznych kluczy API** — wszystkie dane są lokalne i demonstracyjne.
+Aplikacja **nie wymaga zewnętrznych kluczy API** - wszystkie dane są lokalne i demonstracyjne.
 
 > ℹ️ Stała `160` (norma godzin roboczych/miesiąc) jest wartością globalną używaną przy `stawka / 160`. Nie ma osobnego pliku konfiguracyjnego dla parametrów obliczeń.
 
@@ -287,18 +287,18 @@ Aplikacja **nie wymaga zewnętrznych kluczy API** — wszystkie dane są lokalne
 
 ## Roadmap / możliwe rozszerzenia
 
-- [ ] **Autentykacja i autoryzacja** — obecnie brak; widoki dostępne bez logowania.
-- [ ] **Walidacja wejść** — rozszerzyć poza `_resolve_customer_ids`.
-- [ ] **Integracja z realnym CRM** — zamiast danych testowych w `crm_contracts`.
-- [ ] **Eksport raportów** — PDF / Excel z bieżącego widoku.
-- [ ] **Testy automatyczne** — projekt nie ma jeszcze suite testowej.
-- [ ] **Realny backlog** — obecnie szacowany syntetycznie (`non_billable × 0,35`).
+- [ ] **Autentykacja i autoryzacja** - obecnie brak; widoki dostępne bez logowania.
+- [ ] **Walidacja wejść** - rozszerzyć poza `_resolve_customer_ids`.
+- [ ] **Integracja z realnym CRM** - zamiast danych testowych w `crm_contracts`.
+- [ ] **Eksport raportów** - PDF / Excel z bieżącego widoku.
+- [ ] **Testy automatyczne** - projekt nie ma jeszcze suite testowej.
+- [ ] **Realny backlog** - obecnie szacowany syntetycznie (`non_billable × 0,35`).
 
 ---
 
 ## Licencja
 
-Projekt akademicki (praca sumatywna) — udostępniony do celów edukacyjnych. Brak osobnej licencji open-source.
+Projekt akademicki (praca sumatywna) - udostępniony do celów edukacyjnych. Brak osobnej licencji open-source.
 
 ---
 

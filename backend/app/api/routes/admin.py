@@ -1,6 +1,6 @@
 """Panel administracyjny (prefiks /admin): serwuje admin_panel.html + CRUD na danych.
 
-Edycja wpisów czasu (entry), klientów, usług i kontraktów CRM. Bez auth — narzędzie demo/dev.
+Edycja wpisów czasu (entry), klientów, usług i kontraktów CRM. Bez auth - narzędzie demo/dev.
 """
 
 from datetime import date
@@ -256,7 +256,7 @@ def list_crm_contracts(
 
 @router.put("/crm-contracts/{contract_id}")
 def update_crm_contract(contract_id: int, payload: CrmContractUpdate, db: Session = Depends(get_db)) -> dict[str, str]:
-    """Aktualizuje kontrakt CRM (przychód brutto + rabat) — wpływa na marżę w wykresach."""
+    """Aktualizuje kontrakt CRM (przychód brutto + rabat) - wpływa na marżę w wykresach."""
     result = db.execute(
         text(
             """

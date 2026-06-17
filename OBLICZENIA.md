@@ -1,4 +1,4 @@
-# Moduł Rentowności — jak są liczone wskaźniki
+# Moduł Rentowności - jak są liczone wskaźniki
 
 ## Źródła danych
 
@@ -19,8 +19,8 @@ Dane demo: **6 klientów** (111111–188888), **18 miesięcy** (01.2025–06.202
 labor_cost = czas_zadania_h × (stawka / 160)
 ```
 
-- `stawka` — miesięczna stawka pracownika z `t_prac` [PLN]
-- `160` — norma godzin roboczych miesięcznie
+- `stawka` - miesięczna stawka pracownika z `t_prac` [PLN]
+- `160` - norma godzin roboczych miesięcznie
 - Wynik: koszt jednego wpisu timesheet w PLN
 
 ---
@@ -31,8 +31,8 @@ labor_cost = czas_zadania_h × (stawka / 160)
 revenue_net = revenue_gross × (1 − discount_pct / 100)
 ```
 
-- `revenue_gross` — fakturowana kwota brutto z `crm_contracts`
-- `discount_pct` — rabat procentowy (0–25%)
+- `revenue_gross` - fakturowana kwota brutto z `crm_contracts`
+- `discount_pct` - rabat procentowy (0–25%)
 
 ---
 
@@ -53,9 +53,9 @@ planned_margin = (revenue_gross − total_cost) / revenue_gross × 100   (planow
 
 Wykres wodospadowy pokazuje jak przychód spływa przez koszty do marży:
 
-1. **Przychód netto** — punkt startowy (słupek absolutny)
-2. **−Koszty działu X** — odjęcie sumy `labor_cost` per dział (słupki relatywne)
-3. **Marża brutto** — wynik końcowy (słupek total)
+1. **Przychód netto** - punkt startowy (słupek absolutny)
+2. **−Koszty działu X** - odjęcie sumy `labor_cost` per dział (słupki relatywne)
+3. **Marża brutto** - wynik końcowy (słupek total)
 
 Zakresy:
 - Brak filtra → agregat wszystkich klientów
@@ -146,8 +146,8 @@ suggested_monthly_fee[Y] = suggested_revenue[Y] / 12
 projected_margin[Y] = (suggested_revenue[Y] − annual_cost[Y]) / suggested_revenue[Y] × 100
 ```
 
-- `required_revenue` — minimalna cena utrzymująca docelową marżę przy rosnącym koszcie
-- `suggested_revenue` — scenariusz indeksacji cen dla klienta (wychodzi od roku 1 i rośnie o `price_growth%`)
+- `required_revenue` - minimalna cena utrzymująca docelową marżę przy rosnącym koszcie
+- `suggested_revenue` - scenariusz indeksacji cen dla klienta (wychodzi od roku 1 i rośnie o `price_growth%`)
 - Jeśli `suggested < required` → marża spada poniżej celu → sygnał do renegocjacji
 
 ---

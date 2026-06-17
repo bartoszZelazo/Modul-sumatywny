@@ -727,7 +727,7 @@ createApp({
         ...extraConfig,
       });
     },
-    // Config Plotly bez przybliżania/zaznaczania — wykres tylko do odczytu (eksport PNG zostaje).
+    // Config Plotly bez przybliżania/zaznaczania - wykres tylko do odczytu (eksport PNG zostaje).
     _frozenConfig() {
       return {
         modeBarButtonsToRemove: [
@@ -966,7 +966,7 @@ createApp({
 
     scheduleProjectionSync() {
       if (!this.selectedServiceId) return;
-      // Render dopiero gdy widok managerski jest widoczny — inaczej Plotly inicjuje
+      // Render dopiero gdy widok managerski jest widoczny - inaczej Plotly inicjuje
       // wykres przy zerowej szerokości (kontener v-show=display:none) i traci wymiary.
       if (this.currentView !== "manager") return;
       clearTimeout(this.projectionSyncTimer);
@@ -2157,7 +2157,7 @@ createApp({
             <div>
               <h3>Rentowność portfela - tabela szczegółowa</h3>
               <p class="panel-desc">
-                Strona {{ managerTablePage }}/{{ managerTablePageCount }} —
+                Strona {{ managerTablePage }}/{{ managerTablePageCount }} -
                 <strong>{{ managerTablePageRows.length }}</strong> z {{ managerTableRows.length }} pasujących ({{ filteredClients.length }} łącznie).
               </p>
             </div>
@@ -2389,7 +2389,7 @@ createApp({
         <article class="card panel" v-if="riskTableRows.length">
           <h3>Klienci wymagający uwagi - marża poniżej 15%</h3>
           <p class="panel-desc">
-            Lista klientów z potencjalnym ryzykiem rentowności. Strona {{ riskTablePage }}/{{ riskTablePageCount }} —
+            Lista klientów z potencjalnym ryzykiem rentowności. Strona {{ riskTablePage }}/{{ riskTablePageCount }} -
             <strong>{{ riskTablePageRows.length }}</strong> z {{ riskTableRows.length }} klientów.
           </p>
           <div class="table-scroll">

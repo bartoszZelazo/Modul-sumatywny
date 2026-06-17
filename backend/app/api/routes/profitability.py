@@ -60,7 +60,7 @@ def _query_aggregates(
 ) -> tuple[list[ProfitabilityRow], int]:
     """Agreguje koszt + przychód wg podanego wyrażenia grupowania, sortuje wg marży, paginuje.
 
-    group_id_expr/group_label_expr wstrzykiwane do SQL — wywoływane tylko z literałów (clients/services).
+    group_id_expr/group_label_expr wstrzykiwane do SQL - wywoływane tylko z literałów (clients/services).
     """
     cost_sql = f"""
         WITH normalized AS (

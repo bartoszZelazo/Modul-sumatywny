@@ -1,7 +1,7 @@
 """Test dymny (smoke test).
 
 Weryfikuje, że aplikacja uruchamia się bez błędu i ma zarejestrowane kluczowe
-endpointy. Nie sprawdza logiki ani odpowiedzi — tylko poprawne złożenie aplikacji
+endpointy. Nie sprawdza logiki ani odpowiedzi - tylko poprawne złożenie aplikacji
 i kompletność routingu (szybkie wykrycie zepsutego importu lub brakującej trasy).
 """
 

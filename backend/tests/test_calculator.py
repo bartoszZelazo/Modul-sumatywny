@@ -1,6 +1,6 @@
 """Test jednostkowy logiki biznesowej kalkulatora.
 
-Sprawdza _billing_model — mapowanie opisu usługi z cennika na model rozliczeń.
+Sprawdza _billing_model - mapowanie opisu usługi z cennika na model rozliczeń.
 Funkcja czysta, bez bazy danych.
 """
 

@@ -1,4 +1,4 @@
-"""Endpointy wykresów — każdy zwraca gotowy figure Plotly jako JSON (data + layout).
+"""Endpointy wykresów - każdy zwraca gotowy figure Plotly jako JSON (data + layout).
 
 Wykresy budowane po stronie serwera (pandas + plotly), frontend tylko renderuje przez
 Plotly.react. Wspólne źródła danych: _labor_dataframe / _revenue_dataframe / _client_financials.
@@ -46,7 +46,7 @@ def _resolve_customer_ids(
     except ValueError:
         raise HTTPException(
             status_code=422,
-            detail="Nieprawidłowy format customer_ids — oczekiwano listy liczb po przecinku.",
+            detail="Nieprawidłowy format customer_ids - oczekiwano listy liczb po przecinku.",
         )
     return ids or None
 
@@ -580,7 +580,7 @@ def stacked_utilization(
     utilization_page: int = Query(default=1, ge=1),
     db: Session = Depends(get_db),
 ) -> Response:
-    """Endpoint wykresu struktury czasu — opakowuje _stacked_utilization_figure."""
+    """Endpoint wykresu struktury czasu - opakowuje _stacked_utilization_figure."""
     labor_df = _labor_dataframe(
         db,
         start_date,
@@ -1064,8 +1064,8 @@ def dashboard_manager(
     )
     merged_month = merged_month.merge(top_customer_per_month, on="month", how="left")
     merged_month = merged_month.merge(top_dzial_per_month, on="month", how="left")
-    merged_month["top_customer"] = merged_month["top_customer"].fillna("—")
-    merged_month["top_dzial"] = merged_month["top_dzial"].fillna("—")
+    merged_month["top_customer"] = merged_month["top_customer"].fillna("-")
+    merged_month["top_dzial"] = merged_month["top_dzial"].fillna("-")
     merged_month["top_customer_revenue"] = merged_month["top_customer_revenue"].fillna(
         0.0
     )
@@ -1109,7 +1109,7 @@ def dashboard_manager(
     total_months = len(merged_month)
     last_idx = total_months - 1
     # Liniowe rozłożenie ticków z zakotwiczeniem na obu końcach.
-    # Adaptacyjna liczba ticków — minimum 2 miesiące odstępu, max ~8 etykiet.
+    # Adaptacyjna liczba ticków - minimum 2 miesiące odstępu, max ~8 etykiet.
     target_ticks = max(2, min(8, (total_months + 1) // 2))
     if total_months <= target_ticks:
         tick_indices = list(range(total_months))
@@ -1400,7 +1400,7 @@ def dashboard_executive(
         float(abs(real_values).max()) if real_values.size > 0 else 1.0, 1.0
     )
 
-    # Sentinel poniżej zmin — komórki bez danych dostaną tę wartość.
+    # Sentinel poniżej zmin - komórki bez danych dostaną tę wartość.
     # Colorscale rezerwuje dolne 20% skali (0.0–0.2) dla koloru szarego.
     # Reszta skali (0.2–1.0) pokrywa zakres [-max_abs_profit, +max_abs_profit].
     # Obliczenia: zmin_sentinel = -max_abs_profit * 1.5,
@@ -1436,7 +1436,7 @@ def dashboard_executive(
             return s if len(s) <= n else s[: n - 1] + "…"
 
         result = [_trunc(lbl, max_len) for lbl in labels]
-        # Grupy duplikatów — wydłużaj prefiks aż każdy będzie unikalny
+        # Grupy duplikatów - wydłużaj prefiks aż każdy będzie unikalny
         from collections import defaultdict
 
         groups: dict = defaultdict(list)
