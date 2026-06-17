@@ -13,3 +13,4 @@ venv/
 .idea/
 .DS_Store
 Thumbs.db
+backend/tests/__init__.py
